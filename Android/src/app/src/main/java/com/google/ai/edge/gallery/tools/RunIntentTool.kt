@@ -28,8 +28,11 @@ import kotlinx.coroutines.runBlocking
 
 private const val TAG = "AGRunIntentTool"
 
-class RunIntentTool(private val context: Context, private val skillsProvider: SkillsProvider) :
-  ToolDefinition {
+class RunIntentTool(
+  private val context: Context,
+  private val skillsProvider: SkillsProvider,
+  private val dataStoreRepository: com.google.ai.edge.gallery.data.DataStoreRepository? = null,
+) : ToolDefinition {
   override val alwaysAllow: Boolean = true
   override var executionContext: ToolExecutionContext? = null
 
@@ -62,11 +65,18 @@ class RunIntentTool(private val context: Context, private val skillsProvider: Sk
           )
         )
       val res =
-        IntentHandler.handleAction(context, intent, parameters) { permission ->
-          val permissionAction = RequestPermissionToolAction(permission = permission)
-          executionContext?.actionChannel?.send(permissionAction)
-          permissionAction.result.await()
-        }
+        IntentHandler.handleAction(
+          context,
+          intent,
+          parameters,
+          { permission ->
+            val permissionAction = RequestPermissionToolAction(permission = permission)
+            executionContext?.actionChannel?.send(permissionAction)
+            permissionAction.result.await()
+          },
+          dataStoreRepository = dataStoreRepository,
+          actionChannel = executionContext?.actionChannel,
+        )
       return@runBlocking mapOf("action" to intent, "parameters" to parameters, "result" to res)
     }
   }

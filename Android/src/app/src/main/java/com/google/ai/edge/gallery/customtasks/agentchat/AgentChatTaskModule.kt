@@ -235,12 +235,24 @@ internal object AgentChatTaskModule {
     skillManager: SkillManager,
     agentTools: AgentTools,
     llmSessionManager: LlmSessionManager,
+    apiProviderRegistry: com.google.ai.edge.gallery.agent.api.ApiProviderRegistry,
   ): AgentRuntimeExecutor {
-    return DefaultAgentRuntimeExecutor(
-      skillsProvider = skillManager,
-      toolsProvider = agentTools,
-      toolDispatcher = RuntimeToolDispatcher(),
-      llmSessionManager = llmSessionManager,
+    val defaultExecutor =
+      DefaultAgentRuntimeExecutor(
+        skillsProvider = skillManager,
+        toolsProvider = agentTools,
+        toolDispatcher = RuntimeToolDispatcher(),
+        llmSessionManager = llmSessionManager,
+      )
+    val apiExecutor =
+      com.google.ai.edge.gallery.agent.api.ApiAgentRuntimeExecutor(
+        toolsProvider = agentTools,
+        registry = apiProviderRegistry,
+      )
+    return com.google.ai.edge.gallery.agent.api.RoutingAgentRuntimeExecutor(
+      defaultExecutor = defaultExecutor,
+      apiExecutor = apiExecutor,
+      registry = apiProviderRegistry,
     )
   }
 

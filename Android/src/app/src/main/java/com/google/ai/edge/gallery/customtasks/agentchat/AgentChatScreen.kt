@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+// Size exception (>300 lines): legacy monolithic chat screen hosting the tool-action loop and
+// WebView runtimes; extracted sheets/dialogs live in sibling files.
 package com.google.ai.edge.gallery.customtasks.agentchat
 
 import android.content.Context
@@ -22,6 +24,7 @@ import android.util.Log
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
 import android.webkit.WebView
+import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.AnimatedVisibility
@@ -87,11 +90,17 @@ import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.firebaseAnalytics
 import com.google.ai.edge.gallery.skills.formatSelectedSkills
 import com.google.ai.edge.gallery.tools.AskInfoToolAction
+import com.google.ai.edge.gallery.tools.AskDeviceControlPermissionAction
 import com.google.ai.edge.gallery.tools.AskMcpToolCallPermissionAction
 import com.google.ai.edge.gallery.tools.CallJsToolAction
+import com.google.ai.edge.gallery.tools.ChooseSaveDirectoryToolAction
 import com.google.ai.edge.gallery.tools.PermissionResult
+import com.google.ai.edge.gallery.tools.PickFilesToolAction
 import com.google.ai.edge.gallery.tools.RequestPermissionToolAction
+import com.google.ai.edge.gallery.tools.SandboxJsToolAction
 import com.google.ai.edge.gallery.tools.SkillProgressToolAction
+import com.google.ai.edge.gallery.intents.SafFileOperations
+import com.google.ai.edge.gallery.tools.openai.JavaScriptSandbox
 import com.google.ai.edge.gallery.ui.common.BaseGalleryWebViewClient
 import com.google.ai.edge.gallery.ui.common.GalleryWebView
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessage
@@ -115,6 +124,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.suspendCancellableCoroutine
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
 
 private const val TAG = "AGAgentChatScreen"
@@ -157,6 +168,15 @@ fun AgentChatScreen(
   var sendMessageTrigger by remember { mutableStateOf<SendMessageTrigger?>(null) }
   var showAlertForDisabledSkill by remember { mutableStateOf(false) }
   var disabledSkillName by remember { mutableStateOf("") }
+  var showFileManagerBottomSheet by remember { mutableStateOf(false) }
+  var showApiModelsBottomSheet by remember { mutableStateOf(false) }
+  var currentDeviceControlAction by remember {
+    mutableStateOf<AskDeviceControlPermissionAction?>(null)
+  }
+  var pendingPickFilesAction by remember { mutableStateOf<PickFilesToolAction?>(null) }
+  var pendingChooseDirAction by remember { mutableStateOf<ChooseSaveDirectoryToolAction?>(null) }
+  var sandboxWebViewRef: WebView? by remember { mutableStateOf(null) }
+  val sandboxWebViewClient = remember { SandboxWebViewClient() }
 
   var currentPermissionAction by remember { mutableStateOf<RequestPermissionToolAction?>(null) }
   val permissionLauncher =
@@ -164,6 +184,47 @@ fun AgentChatScreen(
       permissionGranted ->
       currentPermissionAction?.result?.complete(permissionGranted)
       currentPermissionAction = null
+    }
+
+  // Tool-driven file pick: imports the picked documents into the sandbox, then resumes the tool.
+  val pickFilesLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.OpenMultipleDocuments()) { uris ->
+      val action = pendingPickFilesAction
+      pendingPickFilesAction = null
+      if (action != null) {
+        scope.launch {
+          val paths =
+            withContext(Dispatchers.IO) {
+              uris.mapNotNull { uri ->
+                runCatching { SafFileOperations.importDocument(context, uri) }.getOrNull()
+              }
+            }
+          action.result.complete(paths)
+        }
+      }
+    }
+
+  // Tool-driven save-directory grant: persists the tree permission, then resumes the tool.
+  val saveDirLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri ->
+      val action = pendingChooseDirAction
+      pendingChooseDirAction = null
+      if (action != null) {
+        if (uri == null) {
+          action.result.complete("")
+        } else {
+          scope.launch {
+            val name =
+              withContext(Dispatchers.IO) {
+                runCatching {
+                    SafFileOperations.persistTree(context, agentTools.dataStoreRepository, uri)
+                  }
+                  .getOrDefault("")
+              }
+            action.result.complete(name)
+          }
+        }
+      }
     }
 
   LaunchedEffect(task) { viewModel.loadSystemPrompt(task) }
@@ -284,6 +345,8 @@ fun AgentChatScreen(
     },
     onSkillClicked = { showSkillManagerBottomSheet = true },
     onMcpClicked = { showMcpManagerBottomSheet = true },
+    onFilesClicked = { showFileManagerBottomSheet = true },
+    onApiClicked = { showApiModelsBottomSheet = true },
     showImagePicker = true,
     showAudioPicker = true,
     getActiveSkills = {
@@ -435,6 +498,49 @@ fun AgentChatScreen(
             is AskMcpToolCallPermissionAction -> {
               currentMcpPermissionAction = action
             }
+            is AskDeviceControlPermissionAction -> {
+              currentDeviceControlAction = action
+            }
+            is PickFilesToolAction -> {
+              pendingPickFilesAction = action
+              val mimeTypes = action.mimeTypes.toTypedArray().ifEmpty { arrayOf("*/*") }
+              pickFilesLauncher.launch(mimeTypes)
+            }
+            is ChooseSaveDirectoryToolAction -> {
+              pendingChooseDirAction = action
+              saveDirLauncher.launch(null)
+            }
+            is SandboxJsToolAction -> {
+              launch {
+                try {
+                  if (!sandboxWebViewClient.isLoaded) {
+                    withTimeoutOrNull(10_000L) {
+                      suspendCancellableCoroutine<Unit> { continuation ->
+                        sandboxWebViewClient.setPageLoadListener {
+                          sandboxWebViewClient.setPageLoadListener(null)
+                          continuation.resume(Unit)
+                        }
+                      }
+                    }
+                  }
+                  val webView = sandboxWebViewRef
+                  if (webView == null || !sandboxWebViewClient.isLoaded) {
+                    action.result.complete("{\"error\":\"sandbox runtime is not ready\"}")
+                    return@launch
+                  }
+                  val script = "window.__runSandbox(${JSONObject.quote(action.code)})"
+                  webView.evaluateJavascript(script) { raw ->
+                    if (raw == null || raw == "null") {
+                      action.result.complete("{\"error\":\"sandbox function is not available\"}")
+                    } else {
+                      action.result.complete(raw)
+                    }
+                  }
+                } catch (e: Exception) {
+                  action.result.completeExceptionally(e)
+                }
+              }
+            }
           }
         }
       }
@@ -473,6 +579,16 @@ fun AgentChatScreen(
             )
           }
         },
+      )
+
+      // Isolated code-interpreter runtime: no JavaScript bridge, no file access, separate from
+      // the skill WebView above. Results are read via evaluateJavascript's value callback.
+      GalleryWebView(
+        modifier = Modifier.size(1.dp),
+        initialUrl = JavaScriptSandbox.DATA_URL,
+        allowFileAccess = false,
+        customWebViewClient = sandboxWebViewClient,
+        onWebViewCreated = { webView -> sandboxWebViewRef = webView },
       )
     },
     allowEditingSystemPrompt = true,
@@ -680,6 +796,27 @@ fun AgentChatScreen(
     )
   }
 
+  if (showFileManagerBottomSheet) {
+    FileManagerBottomSheet(
+      dataStoreRepository = agentTools.dataStoreRepository,
+      onDismiss = { showFileManagerBottomSheet = false },
+    )
+  }
+
+  if (showApiModelsBottomSheet) {
+    ApiModelsBottomSheet(onDismiss = { showApiModelsBottomSheet = false })
+  }
+
+  currentDeviceControlAction?.let { action ->
+    DeviceControlPermissionDialog(
+      actionDescription = action.actionDescription,
+      onResult = { result ->
+        action.result.complete(result)
+        currentDeviceControlAction = null
+      },
+    )
+  }
+
   if (showAlertForDisabledSkill) {
     AlertDialog(
       onDismissRequest = { showAlertForDisabledSkill = false },
@@ -815,6 +952,24 @@ class ChatWebViewClient(val context: Context) : BaseGalleryWebViewClient(context
   override fun onPageFinished(view: WebView?, url: String?) {
     super.onPageFinished(view, url)
     Log.d(TAG, "page loaded")
+    onPageLoaded?.invoke()
+  }
+}
+
+/** Page-load tracking for the isolated code-interpreter WebView. */
+class SandboxWebViewClient : WebViewClient() {
+  var isLoaded = false
+    private set
+
+  private var onPageLoaded: (() -> Unit)? = null
+
+  fun setPageLoadListener(listener: (() -> Unit)?) {
+    onPageLoaded = listener
+  }
+
+  override fun onPageFinished(view: WebView?, url: String?) {
+    super.onPageFinished(view, url)
+    isLoaded = true
     onPageLoaded?.invoke()
   }
 }

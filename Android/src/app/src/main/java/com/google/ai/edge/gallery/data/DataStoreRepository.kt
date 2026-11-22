@@ -67,6 +67,24 @@ interface DataStoreRepository {
 
   fun deleteSecret(key: String)
 
+  /** Persists a user-granted SAF tree URI under a display name. */
+  fun saveSafTree(name: String, treeUri: String)
+
+  /** Returns all persisted SAF trees as display name to tree URI string. */
+  fun readSafTrees(): Map<String, String>
+
+  /** Removes a persisted SAF tree grant record. */
+  fun deleteSafTree(name: String)
+
+  /** Adds or replaces an external API provider config (matched by id). */
+  fun saveApiProvider(provider: com.google.ai.edge.gallery.proto.ApiProviderProto)
+
+  /** Returns all configured external API providers. */
+  fun readApiProviders(): List<com.google.ai.edge.gallery.proto.ApiProviderProto>
+
+  /** Removes an external API provider config by id. */
+  fun deleteApiProvider(id: String)
+
   fun saveAccessTokenData(accessToken: String, refreshToken: String, expiresAt: Long)
 
   fun clearAccessTokenData()
@@ -207,6 +225,50 @@ class DefaultDataStoreRepository(
   override fun deleteSecret(key: String) {
     runBlocking {
       userDataDataStore.updateData { userData -> userData.toBuilder().removeSecrets(key).build() }
+    }
+  }
+
+  override fun saveSafTree(name: String, treeUri: String) {
+    runBlocking {
+      userDataDataStore.updateData { userData ->
+        userData.toBuilder().putSafTrees(name, treeUri).build()
+      }
+    }
+  }
+
+  override fun readSafTrees(): Map<String, String> {
+    return runBlocking { userDataDataStore.data.first().safTreesMap }
+  }
+
+  override fun deleteSafTree(name: String) {
+    runBlocking {
+      userDataDataStore.updateData { userData -> userData.toBuilder().removeSafTrees(name).build() }
+    }
+  }
+
+  override fun saveApiProvider(provider: com.google.ai.edge.gallery.proto.ApiProviderProto) {
+    runBlocking {
+      userDataDataStore.updateData { userData ->
+        val builder = userData.toBuilder()
+        val index = builder.apiProvidersList.indexOfFirst { it.id == provider.id }
+        if (index >= 0) builder.setApiProviders(index, provider) else builder.addApiProviders(provider)
+        builder.build()
+      }
+    }
+  }
+
+  override fun readApiProviders(): List<com.google.ai.edge.gallery.proto.ApiProviderProto> {
+    return runBlocking { userDataDataStore.data.first().apiProvidersList }
+  }
+
+  override fun deleteApiProvider(id: String) {
+    runBlocking {
+      userDataDataStore.updateData { userData ->
+        val builder = userData.toBuilder()
+        val index = builder.apiProvidersList.indexOfFirst { it.id == id }
+        if (index >= 0) builder.removeApiProviders(index)
+        builder.build()
+      }
     }
   }
 

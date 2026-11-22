@@ -99,6 +99,7 @@ fun GalleryWebView(
   useIframeWrapper: Boolean = false,
   preventParentScrolling: Boolean = false,
   allowRequestPermission: Boolean = false,
+  allowFileAccess: Boolean = true,
   onWebViewCreated: ((WebView) -> Unit)? = null,
   onConsoleMessage: ((ConsoleMessage?) -> Unit)? = null,
   onPermissionRequest: ((PermissionRequest?) -> Unit)? = null,
@@ -153,7 +154,7 @@ fun GalleryWebView(
         settings.apply {
           javaScriptEnabled = true
           domStorageEnabled = true
-          allowFileAccess = true
+          this.allowFileAccess = allowFileAccess
           mediaPlaybackRequiresUserGesture = false
         }
 

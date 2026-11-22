@@ -28,6 +28,7 @@ import com.google.ai.edge.gallery.tools.RunMcpTool
 import com.google.ai.edge.gallery.tools.ToolAction
 import com.google.ai.edge.gallery.tools.ToolDefinition
 import com.google.ai.edge.gallery.tools.ToolsProvider
+import com.google.ai.edge.gallery.tools.openai.OpenAiAgentsToolSet
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -75,10 +76,26 @@ open class AgentToolsImpl : AgentTools {
     RunJsTool(skillsProvider = skillsProvider, dataStoreRepository = dataStoreRepository)
   }
 
-  val runIntentTool by lazy { RunIntentTool(context = context, skillsProvider = skillsProvider) }
+  val runIntentTool by lazy {
+    RunIntentTool(
+      context = context,
+      skillsProvider = skillsProvider,
+      dataStoreRepository = dataStoreRepository,
+    )
+  }
+
+  val openAiAgentsToolSet by lazy {
+    OpenAiAgentsToolSet(
+      context = context,
+      mcpServersProvider = mcpManagerViewModel,
+      runMcpTool = runMcpTool,
+      dataStoreRepository = dataStoreRepository,
+    )
+  }
 
   override fun getAvailableTools(): List<ToolDefinition> {
-    return listOf(loadSkillTool, runMcpTool, runJsTool, runIntentTool) + activeTools
+    return listOf(loadSkillTool, runMcpTool, runJsTool, runIntentTool, openAiAgentsToolSet) +
+      activeTools
   }
 
   override fun registerTool(tool: ToolDefinition) {
@@ -92,9 +109,10 @@ open class AgentToolsImpl : AgentTools {
   }
 
   override var resultImageToShow: CallJsSkillResultImage?
-    get() = runJsTool.resultImageToShow
+    get() = runJsTool.resultImageToShow ?: openAiAgentsToolSet.resultImageToShow
     set(value) {
       runJsTool.resultImageToShow = value
+      openAiAgentsToolSet.resultImageToShow = value
     }
 
   override var resultWebviewToShow: CallJsSkillResultWebview?

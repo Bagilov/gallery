@@ -1293,4 +1293,47 @@
   <string name="context_compaction_failed_message" translatable="true" description="This string appears in an error dialog when compressing the conversation context fails. [CHAR_LIMIT=120]">Failed to compress conversation context. Please try again.</string>
   <string name="model_manager_models_count_title" translatable="true" description="Title in the Global Model Manager top app bar showing the total number of models. [CHAR_LIMIT=30]">Models (%1$d)</string>
 
+  <!-- Agent file manager and device control -->
+  <string name="files" translatable="true" description="Label for the button that opens the agent file manager. [CHAR_LIMIT=18]">Files</string>
+  <string name="file_manager_title" translatable="true" description="Title of the bottom sheet that manages the agent's files. [CHAR_LIMIT=30]">Agent files</string>
+  <string name="file_manager_sandbox_hint" translatable="true" description="Hint under the file manager title explaining where agent files live.">Files the agent creates live in the app sandbox. Import files from your device, or grant a folder so the agent can save there.</string>
+  <string name="file_manager_import" translatable="true" description="Button that opens the system file picker to import files into the agent sandbox. [CHAR_LIMIT=24]">Import files</string>
+  <string name="file_manager_add_folder" translatable="true" description="Button that opens the system folder picker to grant a save directory. [CHAR_LIMIT=24]">Add save folder</string>
+  <string name="file_manager_save_folders" translatable="true" description="Section header listing user-granted save directories. [CHAR_LIMIT=30]">Save folders</string>
+  <string name="file_manager_export" translatable="true" description="Action that copies an agent file into a granted save folder. [CHAR_LIMIT=16]">Export</string>
+  <string name="file_manager_export_to" translatable="true" description="Title of the dialog choosing which granted folder to export a file into. %1$s is the file name. [CHAR_LIMIT=40]">Export \"%1$s\" to</string>
+  <string name="file_manager_empty" translatable="true" description="Placeholder shown when the agent sandbox has no files. [CHAR_LIMIT=40]">No files yet</string>
+  <string name="file_manager_import_done" translatable="true" description="Snackbar after files were imported. %1$d is the number of files. [CHAR_LIMIT=60]">Imported %1$d file(s)</string>
+  <string name="file_manager_export_done" translatable="true" description="Snackbar after a file was exported. %1$s is the folder name. [CHAR_LIMIT=60]">Exported to \"%1$s\"</string>
+  <string name="file_manager_operation_failed" translatable="true" description="Snackbar when a file operation fails. %1$s is the error message. [CHAR_LIMIT=120]">Operation failed: %1$s</string>
+  <string name="file_manager_remove_folder" translatable="true" description="Action that revokes a granted save folder. [CHAR_LIMIT=16]">Remove</string>
+  <string name="file_manager_up" translatable="true" description="Accessibility description of the button navigating to the parent directory.">Up one directory</string>
+  <string name="device_control_service_label" translatable="true" description="Label of the accessibility service used for agent device control, shown in system accessibility settings. [CHAR_LIMIT=40]">Edge Gallery agent control</string>
+  <string name="device_control_accessibility_description" translatable="true" description="Description of the accessibility service shown in system settings, explaining what enabling it allows.">Allows the Edge Gallery agent to see the screen and perform taps, swipes and text input on your behalf. Only enable this if you want the agent to control your device. The agent asks for confirmation before its first action in each chat.</string>
+  <string name="device_control_permission_title" translatable="true" description="Title of the dialog asking permission for the agent to control the device. [CHAR_LIMIT=40]">Allow device control?</string>
+  <string name="device_control_permission_content" translatable="true" description="Body of the device control permission dialog. %1$s describes the pending action.">The agent wants to control your device: %1$s</string>
+  <string name="image_generation_secret_title" translatable="true" description="Title of the dialog asking for an image generation API key. [CHAR_LIMIT=40]">Image generation API key</string>
+  <string name="image_generation_secret_label" translatable="true" description="Label of the field asking for an OpenAI-compatible API key used for image generation.">Enter an OpenAI API key (stored on-device) to generate images:</string>
+  <string name="file_manager_all_files" translatable="true" description="Button that requests or opens the system All files access settings for the agent. [CHAR_LIMIT=20]">All files access</string>
+  <string name="file_manager_browse_device" translatable="true" description="Button that switches the file manager to browsing the whole device storage. [CHAR_LIMIT=20]">Browse device</string>
+  <string name="file_manager_device_root" translatable="true" description="Breadcrumb label for the device storage root. [CHAR_LIMIT=24]">Device storage</string>
+  <string name="file_manager_back_to_sandbox" translatable="true" description="Button that returns from device browsing to the agent sandbox. [CHAR_LIMIT=20]">Sandbox</string>
+  <string name="file_manager_copy_to_sandbox" translatable="true" description="Action copying a device file into the agent sandbox. [CHAR_LIMIT=20]">Copy to sandbox</string>
+  <string name="file_manager_copied" translatable="true" description="Snackbar after a device file was copied into the sandbox. %1$s is the sandbox path. [CHAR_LIMIT=80]">Copied to %1$s</string>
+  <string name="file_manager_all_files_on" translatable="true" description="Status label shown when All files access is granted. [CHAR_LIMIT=30]">All files access: on</string>
+  <string name="file_manager_restart_hint" translatable="true" description="Hint shown after All files access is granted, because Android applies the storage view at process start. [CHAR_LIMIT=100]">All files access enabled. If device files do not appear, restart the app.</string>
+  <string name="api_models" translatable="true" description="Label of the button opening the external API models panel. [CHAR_LIMIT=8]">API</string>
+  <string name="api_models_title" translatable="true" description="Title of the external API models bottom sheet. [CHAR_LIMIT=30]">External API models</string>
+  <string name="api_models_hint" translatable="true" description="Hint explaining how API providers are used by the agent.">Connect any OpenAI-compatible endpoint (OpenAI, OpenRouter, vLLM, LM Studio…). After activating a provider, start a new chat or re-select the model to apply it. Tools and skills work the same as with on-device models.</string>
+  <string name="api_add_provider" translatable="true" description="Button adding a new API provider. [CHAR_LIMIT=20]">Add provider</string>
+  <string name="api_provider_name" translatable="true" description="Field label for the provider display name. [CHAR_LIMIT=30]">Display name</string>
+  <string name="api_base_url" translatable="true" description="Field label for the OpenAI-compatible base URL. [CHAR_LIMIT=30]">Base URL (…/v1)</string>
+  <string name="api_api_key" translatable="true" description="Field label for the API key. [CHAR_LIMIT=30]">API key</string>
+  <string name="api_model_id" translatable="true" description="Field label for the model identifier sent to the API. [CHAR_LIMIT=30]">Model ID</string>
+  <string name="api_use" translatable="true" description="Button activating an API provider for the agent. [CHAR_LIMIT=12]">Use</string>
+  <string name="api_active" translatable="true" description="Label shown on the currently active API provider. [CHAR_LIMIT=12]">Active</string>
+  <string name="api_deactivate" translatable="true" description="Button deactivating the external API and returning to on-device models. [CHAR_LIMIT=20]">Use on-device</string>
+  <string name="api_none" translatable="true" description="Placeholder when no API providers are configured. [CHAR_LIMIT=40]">No API providers yet</string>
+  <string name="api_save" translatable="true" description="Button saving a new API provider. [CHAR_LIMIT=12]">Save</string>
+
 </resources>

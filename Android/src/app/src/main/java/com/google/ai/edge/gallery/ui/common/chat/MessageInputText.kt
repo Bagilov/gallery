@@ -171,11 +171,15 @@ fun MessageInputText(
   onAmplitudeChanged: (Int) -> Unit,
   onSkillsClicked: () -> Unit = {},
   onMcpClicked: () -> Unit = {},
+  onFilesClicked: () -> Unit = {},
+  onApiClicked: () -> Unit = {},
   onPickedImagesChanged: (List<Bitmap>) -> Unit = {},
   onPickedAudioClipsChanged: (List<AudioClip>) -> Unit = {},
   showPromptTemplatesInMenu: Boolean = false,
   showSkillsPicker: Boolean = false,
   showMcpPicker: Boolean = false,
+  showFilesPicker: Boolean = false,
+  showApiPicker: Boolean = false,
   showImagePicker: Boolean = false,
   showAudioPicker: Boolean = false,
   showStopButtonWhenInProgress: Boolean = false,
@@ -713,6 +717,27 @@ fun MessageInputText(
                           )
                         }
                       }
+                    }
+                  }
+                  // Files.
+                  if (showFilesPicker) {
+                    OutlinedButton(
+                      onClick = onFilesClicked,
+                      enabled = !inProgress && !isResettingSession && !modelInitializing,
+                      contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                      Text(stringResource(R.string.files))
+                    }
+                  }
+
+                  // External API models.
+                  if (showApiPicker) {
+                    OutlinedButton(
+                      onClick = onApiClicked,
+                      enabled = !inProgress && !isResettingSession && !modelInitializing,
+                      contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                      Text(stringResource(R.string.api_models))
                     }
                   }
                 }

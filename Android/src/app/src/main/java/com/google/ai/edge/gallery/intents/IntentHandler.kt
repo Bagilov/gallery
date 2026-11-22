@@ -13,6 +13,8 @@
  * See the License for the specific language governing permissions and
  * limitations under the License.
  */
+// Size exception (>300 lines): legacy monolithic intent dispatcher kept as one when/enum table;
+// new file-system logic lives in FileSystemHandler/SafIntentHandler/SafFileOperations.
 package com.google.ai.edge.gallery.intents
 
 import android.Manifest
@@ -75,7 +77,16 @@ enum class IntentAction(val action: String) {
   CREATE_CALENDAR_EVENT("create_calendar_event"),
   READ_CALENDAR_EVENTS("read_calendar_events"),
   GET_CURRENT_DATE_AND_TIME("get_current_date_and_time"),
-  SCHEDULE_NOTIFICATION("schedule_notification");
+  SCHEDULE_NOTIFICATION("schedule_notification"),
+  READ_FILE("read_file"),
+  WRITE_FILE("write_file"),
+  LIST_FILES("list_files"),
+  DELETE_FILE("delete_file"),
+  PICK_FILE("pick_file"),
+  IMPORT_DEVICE_FILE("import_device_file"),
+  EXPORT_FILE("export_file"),
+  CHOOSE_SAVE_DIRECTORY("choose_save_directory"),
+  LIST_SAVE_DIRECTORIES("list_save_directories");
 
   companion object {
     fun from(action: String): IntentAction? = entries.find { it.action == action }
@@ -107,6 +118,8 @@ object IntentHandler {
     // requestPermission is a suspend function that takes a permission string and returns true if
     // the permission is granted, false otherwise.
     requestPermission: suspend (String) -> Boolean,
+    dataStoreRepository: com.google.ai.edge.gallery.data.DataStoreRepository? = null,
+    actionChannel: kotlinx.coroutines.channels.SendChannel<com.google.ai.edge.gallery.tools.ToolAction>? = null,
   ): String {
     return when (IntentAction.from(action)) {
       IntentAction.SEND_EMAIL -> {
@@ -197,6 +210,18 @@ object IntentHandler {
       IntentAction.SCHEDULE_NOTIFICATION -> {
         scheduleNotification(context, parameters)
       }
+      IntentAction.READ_FILE -> FileSystemHandler.readFile(context, parameters, dataStoreRepository)
+      IntentAction.WRITE_FILE -> FileSystemHandler.writeFile(context, parameters, dataStoreRepository)
+      IntentAction.LIST_FILES -> FileSystemHandler.listFiles(context, parameters, dataStoreRepository)
+      IntentAction.DELETE_FILE -> FileSystemHandler.deleteFile(context, parameters)
+      IntentAction.PICK_FILE -> SafIntentHandler.pickFile(context, parameters, actionChannel)
+      IntentAction.IMPORT_DEVICE_FILE ->
+        SafIntentHandler.importDeviceFile(context, parameters)
+      IntentAction.EXPORT_FILE ->
+        SafIntentHandler.exportFile(context, parameters, dataStoreRepository, actionChannel)
+      IntentAction.CHOOSE_SAVE_DIRECTORY -> SafIntentHandler.chooseSaveDirectory(actionChannel)
+      IntentAction.LIST_SAVE_DIRECTORIES ->
+        SafIntentHandler.listSaveDirectories(context, dataStoreRepository)
       null -> "failed"
     }
   }

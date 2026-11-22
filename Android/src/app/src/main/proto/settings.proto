@@ -103,6 +103,21 @@ message UserData {
   repeated ChatSessionProto chat_sessions = 3;
   // MCP server URL to MCP auth data.
   map<string, McpAuth> mcp_auths = 4;
+  // User-granted Storage Access Framework directory display name to persisted tree URI.
+  map<string, string> saf_trees = 5;
+  // External API model providers configured by the user.
+  repeated ApiProviderProto api_providers = 6;
+}
+
+// An external OpenAI-compatible API model provider.
+message ApiProviderProto {
+  string id = 1;
+  string display_name = 2;
+  string base_url = 3;
+  string api_key = 4;
+  string model = 5;
+  // Protocol dialect: "openai" (chat completions) is supported; reserved for future dialects.
+  string dialect = 6;
 }
 
 enum FillMode {

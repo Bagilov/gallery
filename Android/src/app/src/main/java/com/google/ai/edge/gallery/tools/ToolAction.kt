@@ -26,6 +26,10 @@ enum class ToolActionName() {
   ASK_INFO,
   REQUEST_PERMISSION,
   ASK_MCP_TOOL_CALL_PERMISSION,
+  PICK_FILES,
+  CHOOSE_SAVE_DIRECTORY,
+  RUN_SANDBOX_JS,
+  ASK_DEVICE_CONTROL_PERMISSION,
 }
 
 /**
@@ -116,6 +120,49 @@ class AskMcpToolCallPermissionAction(
   val argument: String,
   val result: CompletableDeferred<PermissionResult> = CompletableDeferred(),
 ) : ToolAction(name = ToolActionName.ASK_MCP_TOOL_CALL_PERMISSION)
+
+/**
+ * Emitted when a tool needs the user to pick files from the device filesystem. The UI copies the
+ * picked documents into the agent file sandbox and completes [result] with their sandbox-relative
+ * paths (empty list when the user cancels).
+ *
+ * @property mimeTypes Optional MIME type filter for the system picker. Empty means any file.
+ */
+class PickFilesToolAction(
+  val mimeTypes: List<String> = emptyList(),
+  val result: CompletableDeferred<List<String>> = CompletableDeferred(),
+) : ToolAction(name = ToolActionName.PICK_FILES)
+
+/**
+ * Emitted when a tool needs the user to grant a directory for saving files. The UI launches the
+ * system tree picker, persists the URI permission and completes [result] with the granted
+ * directory display name (empty string when the user cancels).
+ */
+class ChooseSaveDirectoryToolAction(
+  val result: CompletableDeferred<String> = CompletableDeferred(),
+) : ToolAction(name = ToolActionName.CHOOSE_SAVE_DIRECTORY)
+
+/**
+ * Emitted to execute JavaScript in the isolated code-interpreter WebView (no skill bridge, no file
+ * access). [result] completes with the raw JSON produced by the sandbox runtime.
+ *
+ * @property code The JavaScript source to evaluate.
+ */
+class SandboxJsToolAction(
+  val code: String,
+  val result: CompletableDeferred<String> = CompletableDeferred(),
+) : ToolAction(name = ToolActionName.RUN_SANDBOX_JS)
+
+/**
+ * Emitted to request user permission before the agent controls the device through the accessibility
+ * service (computer use).
+ *
+ * @property actionDescription Human-readable description of the pending device action.
+ */
+class AskDeviceControlPermissionAction(
+  val actionDescription: String,
+  val result: CompletableDeferred<PermissionResult> = CompletableDeferred(),
+) : ToolAction(name = ToolActionName.ASK_DEVICE_CONTROL_PERMISSION)
 
 /**
  * Parsed JSON data returned from a JavaScript skill execution (`[CallJsToolAction]`).
