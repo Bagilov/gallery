@@ -85,6 +85,52 @@ class TermuxPythonRunner(private val context: Context) : PythonRuntime {
     }
   }
 
+  /**
+   * Runs an arbitrary executable [path] with [arguments] in Termux (background) and returns its
+   * result; optional [stdin] is fed to the process. Used by the agent Python container.
+   */
+  suspend fun runCommand(
+    path: String,
+    arguments: Array<String>,
+    stdin: String? = null,
+    timeoutMs: Long = 180_000L,
+    label: String = "ai-agent python",
+  ): TermuxResult {
+    val id = nextId()
+    val deferred = CompletableDeferred<TermuxResult>()
+    pending[id] = deferred
+    val resultIntent =
+      Intent(context, TermuxResultService::class.java).putExtra(EXTRA_EXECUTION_ID, id)
+    val pendingIntent =
+      PendingIntent.getService(
+        context,
+        id,
+        resultIntent,
+        PendingIntent.FLAG_ONE_SHOT or PendingIntent.FLAG_MUTABLE,
+      )
+    val command =
+      Intent().apply {
+        setClassName(PACKAGE, SERVICE)
+        action = ACTION
+        putExtra(EXTRA_PATH, path)
+        putExtra(EXTRA_ARGUMENTS, arguments)
+        if (stdin != null) putExtra(EXTRA_STDIN, stdin)
+        putExtra(EXTRA_BACKGROUND, true)
+        putExtra(EXTRA_SESSION_ACTION, "0")
+        putExtra(EXTRA_LABEL, label)
+        putExtra(EXTRA_PENDING_INTENT, pendingIntent)
+      }
+    return try {
+      context.startService(command)
+      withTimeoutOrNull(timeoutMs) { deferred.await() }
+        ?: TermuxResult(errmsg = "Termux command timed out after ${timeoutMs / 1000}s")
+    } catch (e: Exception) {
+      TermuxResult(errmsg = "failed to start Termux command: ${e.message}")
+    } finally {
+      pending.remove(id)
+    }
+  }
+
   /** True when Termux is installed and this app holds the RUN_COMMAND permission. */
   override fun isAvailable(): Boolean = packageInstalled() && permissionGranted()
 
@@ -118,6 +164,8 @@ class TermuxPythonRunner(private val context: Context) : PythonRuntime {
     const val ACTION = "com.termux.RUN_COMMAND"
     const val PERMISSION = "com.termux.permission.RUN_COMMAND"
     const val PYTHON_PATH = "\$PREFIX/bin/python3"
+    const val SHELL_PATH = "/data/data/com.termux/files/usr/bin/sh"
+    const val TERMUX_PACKAGE = "com.termux"
     const val EXTRA_PATH = "com.termux.RUN_COMMAND_PATH"
     const val EXTRA_ARGUMENTS = "com.termux.RUN_COMMAND_ARGUMENTS"
     const val EXTRA_STDIN = "com.termux.RUN_COMMAND_STDIN"

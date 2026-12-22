@@ -31,6 +31,7 @@ enum class ToolActionName() {
   OPEN_ALL_FILES_ACCESS,
   RUN_SANDBOX_JS,
   RUN_SANDBOX_PYTHON,
+  RUN_PYODIDE_PYTHON,
   ASK_DEVICE_CONTROL_PERMISSION,
 }
 
@@ -172,6 +173,19 @@ class SandboxPythonToolAction(
   val code: String,
   val result: CompletableDeferred<String> = CompletableDeferred(),
 ) : ToolAction(name = ToolActionName.RUN_SANDBOX_PYTHON)
+
+/**
+ * Emitted to run a Python operation in the self-contained Pyodide runtime (CPython in an isolated
+ * WebView). [result] completes with the JSON envelope `{result}` or `{error}`.
+ *
+ * @property operation One of `run`, `pip`, `info`.
+ * @property payload Python source, JSON list of packages, or empty.
+ */
+class PyodideToolAction(
+  val operation: String,
+  val payload: String,
+  val result: CompletableDeferred<String> = CompletableDeferred(),
+) : ToolAction(name = ToolActionName.RUN_PYODIDE_PYTHON)
 
 /**
  * Emitted to request user permission before the agent controls the device through the accessibility

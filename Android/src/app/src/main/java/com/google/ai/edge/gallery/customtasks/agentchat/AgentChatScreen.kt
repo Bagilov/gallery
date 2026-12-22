@@ -135,6 +135,10 @@ import kotlinx.coroutines.suspendCancellableCoroutine
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.json.JSONObject
+import android.os.SystemClock
+import org.json.JSONTokener
+import com.google.ai.edge.gallery.tools.PyodideToolAction
+import com.google.ai.edge.gallery.tools.openai.PyodideRuntime
 
 private const val TAG = "AGAgentChatScreen"
 private val chatViewJavascriptInterface = ChatWebViewJavascriptInterface()
@@ -188,6 +192,8 @@ fun AgentChatScreen(
   val sandboxWebViewClient = remember { SandboxWebViewClient() }
   var pythonWebViewRef: WebView? by remember { mutableStateOf(null) }
   val pythonWebViewClient = remember { SandboxWebViewClient() }
+  var pyodideWebViewRef: WebView? by remember { mutableStateOf(null) }
+  val pyodideWebViewClient = remember { SandboxWebViewClient() }
 
   var currentPermissionAction by remember { mutableStateOf<RequestPermissionToolAction?>(null) }
   val permissionLauncher =
@@ -632,6 +638,52 @@ fun AgentChatScreen(
                 }
               }
             }
+            is PyodideToolAction -> {
+              launch {
+                val webView = pyodideWebViewRef
+                if (webView == null) {
+                  action.result.complete("{\"error\":\"python runtime is not ready\"}")
+                  return@launch
+                }
+                try {
+                  var ready = false
+                  val readyDeadline = SystemClock.elapsedRealtime() + 20_000
+                  while (SystemClock.elapsedRealtime() < readyDeadline) {
+                    val t = evalJs(webView, "typeof window.__pyCall")
+                    if (t == "\"function\"") {
+                      ready = true
+                      break
+                    }
+                    delay(250)
+                  }
+                  if (!ready) {
+                    action.result.complete(
+                      "{\"error\":\"python runtime failed to load (Pyodide CDN unreachable or blocked)\"}"
+                    )
+                    return@launch
+                  }
+                  val op = JSONObject.quote(action.operation)
+                  val payload = JSONObject.quote(action.payload)
+                  webView.evaluateJavascript("window.__pyCall($op, $payload)", null)
+                  val deadline = SystemClock.elapsedRealtime() + 240_000
+                  while (SystemClock.elapsedRealtime() < deadline) {
+                    delay(250)
+                    val raw = evalJs(webView, "window.__pyResult")
+                    if (raw != null && raw != "null" && raw != "\"null\"") {
+                      val inner =
+                        runCatching { JSONTokener(raw).nextValue() as? String }.getOrNull() ?: raw
+                      action.result.complete(inner)
+                      return@launch
+                    }
+                  }
+                  action.result.complete("{\"error\":\"python operation timed out\"}")
+                } catch (e: CancellationException) {
+                  throw e
+                } catch (e: Exception) {
+                  action.result.complete("{\"error\":\"python operation failed\"}")
+                }
+              }
+            }
           }
         }
       }
@@ -694,6 +746,31 @@ fun AgentChatScreen(
         allowFileAccess = false,
         customWebViewClient = pythonWebViewClient,
         onWebViewCreated = { webView -> pythonWebViewRef = webView },
+      )
+
+      // Self-contained agent Python runtime: Pyodide (CPython -> WASM) in an isolated WebView,
+      // loaded with the CDN base URL so pyodide.js/wasm/stdlib/micropip load same-origin.
+      val pyodideContext = LocalContext.current
+      val pyodideHtml =
+        remember {
+          pyodideContext.assets.open(PyodideRuntime.ASSET_NAME).bufferedReader().use { it.readText() }
+        }
+      GalleryWebView(
+        modifier = Modifier.size(1.dp),
+        initialUrl = "about:blank",
+        allowFileAccess = false,
+        customWebViewClient = pyodideWebViewClient,
+        onWebViewCreated = { webView ->
+          pyodideWebViewRef = webView
+          webView.settings.domStorageEnabled = true
+          webView.loadDataWithBaseURL(
+            PyodideRuntime.BASE_URL,
+            pyodideHtml,
+            "text/html",
+            "utf-8",
+            null,
+          )
+        },
       )
     },
     allowEditingSystemPrompt = true,
@@ -1101,3 +1178,8 @@ class SandboxWebViewClient : WebViewClient() {
     return true
   }
 }
+
+private suspend fun evalJs(webView: WebView, script: String): String? =
+  suspendCancellableCoroutine { continuation ->
+    webView.evaluateJavascript(script) { value -> continuation.resume(value) }
+  }

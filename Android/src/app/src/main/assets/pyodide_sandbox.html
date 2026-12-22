@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<!--
+  Self-contained in-app Python runtime for the agent (Pyodide = CPython compiled to WebAssembly).
+  Loaded in an isolated WebView with base URL = Pyodide CDN directory, so pyodide.js, the wasm,
+  the stdlib and micropip packages load same-origin from the CDN. Exposes:
+    window.__pyCall(operation, payload)  (operation: run | pip | info)
+    window.__pyResult                     (JSON string {result} or {error}, set when done)
+  No Android bridge, no file access.
+-->
+<html>
+  <head><meta charset="utf-8" /></head>
+  <body>
+    <script src="https://cdn.jsdelivr.net/pyodide/v0.27.2/full/pyodide.js"></script>
+    <script>
+      let pyodide = null;
+      let pyLoading = null;
+      let out = "";
+      async function ensurePy() {
+        if (pyodide) return pyodide;
+        if (!pyLoading) {
+          pyLoading = loadPyodide({
+            indexURL: "https://cdn.jsdelivr.net/pyodide/v0.27.2/full/",
+          }).then((p) => {
+            pyodide = p;
+            p.setStdout({ batched: (s) => { out += s + "\n"; } });
+            p.setStderr({ batched: (s) => { out += s + "\n"; } });
+            return p;
+          });
+        }
+        return pyLoading;
+      }
+      async function pyCall(op, payload) {
+        try {
+          const py = await ensurePy();
+          out = "";
+          if (op === "run") {
+            await py.runPythonAsync(payload);
+            return JSON.stringify({ result: out });
+          }
+          if (op === "pip") {
+            await py.loadPackage("micropip");
+            const micropip = py.pyimport("micropip");
+            const pkgs = JSON.parse(payload);
+            for (const p of pkgs) {
+              await micropip.install(p);
+            }
+            return JSON.stringify({ result: out + "installed: " + pkgs.join(", ") });
+          }
+          if (op === "info") {
+            const sys = py.pyimport("sys");
+            const info = py.runPython(
+              "import importlib.metadata as m\n" +
+              "try:\n" +
+              "    pkgs = sorted({d.metadata['Name'] for d in m.distributions() if d.metadata['Name']})\n" +
+              "except Exception:\n" +
+              "    pkgs = []\n" +
+              "'python ' + __import__('sys').version.split()[0] + '\\ninstalled packages: ' + (', '.join(pkgs) or 'none')\n"
+            );
+            return JSON.stringify({ result: info });
+          }
+          return JSON.stringify({ error: "unknown python operation: " + op });
+        } catch (e) {
+          return JSON.stringify({ error: String(e && e.message ? e.message : e) });
+        }
+      }
+      window.__pyResult = null;
+      window.__pyCall = (op, payload) => {
+        window.__pyResult = null;
+        pyCall(op, payload)
+          .then((r) => { window.__pyResult = r; })
+          .catch((e) => { window.__pyResult = JSON.stringify({ error: String(e) }); });
+      };
+      // Warm up the interpreter as soon as the page loads.
+      ensurePy().catch(() => {});
+    </script>
+  </body>
+</html>

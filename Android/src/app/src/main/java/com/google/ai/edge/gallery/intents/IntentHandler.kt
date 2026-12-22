@@ -115,6 +115,9 @@ enum class IntentAction(val action: String) {
   IMPROVEMENT_STATUS("improvement_status"),
   COMMIT_IMPROVEMENT("commit_improvement"),
   ROLLBACK_IMPROVEMENT("rollback_improvement"),
+  PYTHON_INFO("python_info"),
+  PYTHON_RUN("python_run"),
+  PYTHON_PIP("python_pip"),
   INSTALL_APPLET("install_applet"),
   SCHEDULE_APPLET("schedule_applet"),
   SET_VOLUME("set_volume");
@@ -308,6 +311,9 @@ object IntentHandler {
       IntentAction.COMMIT_IMPROVEMENT -> SelfImprovementManager.commit(context, "manual commit")
       IntentAction.ROLLBACK_IMPROVEMENT ->
         SelfImprovementManager.rollback(context, "manual rollback")
+      IntentAction.PYTHON_INFO -> PythonIntents.info(context, actionChannel)
+      IntentAction.PYTHON_RUN -> PythonIntents.run(context, parameters, actionChannel)
+      IntentAction.PYTHON_PIP -> PythonIntents.pip(context, parameters, actionChannel)
       IntentAction.INSTALL_APPLET -> AppletBridge.installApplet(context, parameters)
       IntentAction.SCHEDULE_APPLET -> AppletBridge.scheduleApplet(context, parameters)
       null -> "failed"

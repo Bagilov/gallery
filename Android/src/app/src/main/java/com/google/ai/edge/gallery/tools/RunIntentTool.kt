@@ -40,7 +40,8 @@ internal const val RUN_INTENT_INTENT_PARAM_DESCRIPTION =
     "send_email, send_sms, create_calendar_event, read_calendar_events, " +
     "get_current_date_and_time, schedule_notification, recent_actions, " +
     "list_scheduled_notifications, cancel_scheduled_notification, list_skills, save_skill, " +
-    "rollback_skill, improvement_status, commit_improvement, rollback_improvement. " +
+    "rollback_skill, improvement_status, commit_improvement, rollback_improvement, " +
+    "python_info, python_run, python_pip. " +
     "App control intents (open other apps via deep links, no accessibility needed): " +
     "navigate_to, open_app, dial_phone, open_url, search_web, play_media, set_volume. " +
     "Applet intents (Applet runtime tech.bagilov.applet, headless ContentProvider API): " +
@@ -97,6 +98,13 @@ internal const val RUN_INTENT_PARAMETERS_PARAM_DESCRIPTION =
     "load_skill {\"skillName\":\"my-skill\"} returns its content in this same session. Use " +
     "rollback_skill {\"name\":\"my-skill\"} to restore the previous version if the new one is worse. " +
     "Loop: load_skill -> analyse a failure -> save_skill (overwrite) -> load_skill/verify -> " +
+    "Built-in Python (self-contained, no external app): the app embeds CPython via Pyodide " +
+    "(WebAssembly) and runs it headlessly in an isolated WebView. python_info {} shows the Python " +
+    "version and installed packages; python_pip {\"packages\":\"numpy faiss-cpu\"} installs " +
+    "packages from PyPI with micropip; python_run {\"code\":\"import numpy as np; print(...)\"} " +
+    "executes code and returns captured stdout (output capped at 8000 chars, first call loads " +
+    "Pyodide from CDN and may take 10-30s). The Pyodide virtual filesystem persists within the " +
+    "app session (save/load files for RAG indexes). Use it for numpy/pandas/math/ML/RAG. " +
     "rollback_skill on regression. Every save_skill starts an improvement transaction " +
     "(baseline snapshot -> observe): improvement_status {} shows it; after " +
     "3 consecutive failed actions it rolls back automatically, after 5 successful actions it " +
