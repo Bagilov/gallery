@@ -60,6 +60,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
+import java.text.SimpleDateFormat
+import java.util.Date
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
@@ -89,12 +91,16 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.min
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.rememberCoroutineScope
 import com.google.ai.edge.gallery.updates.UpdateCheckResult
 import com.google.ai.edge.gallery.updates.UpdateChecker
 import kotlinx.coroutines.launch
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 
 private val THEME_OPTIONS = listOf(Theme.THEME_AUTO, Theme.THEME_LIGHT, Theme.THEME_DARK)
 
@@ -175,12 +181,31 @@ fun SettingsDialog(
               onClick = {
                 updateScope.launch {
                   checkingUpdates = true
-                  updateResult =
+                  val result =
                     UpdateChecker.check(updateContext, BuildConfig.VERSION_NAME, force = true)
+                  updateResult = result
                   checkingUpdates = false
+                  val toastText =
+                    when {
+                      result.error != null ->
+                        updateContext.getString(R.string.settings_update_check_failed, result.error)
+                      result.updateAvailable ->
+                        updateContext.getString(R.string.settings_update_available, result.latest ?: "?")
+                      else ->
+                        updateContext.getString(
+                          R.string.settings_update_up_to_date,
+                          result.latest ?: result.current,
+                        )
+                    }
+                  android.widget.Toast.makeText(updateContext, toastText, android.widget.Toast.LENGTH_SHORT)
+                    .show()
                 }
               },
             ) {
+              if (checkingUpdates) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Spacer(modifier = Modifier.width(8.dp))
+              }
               Text(
                 stringResource(
                   if (checkingUpdates) R.string.settings_update_checking
@@ -221,6 +246,15 @@ fun SettingsDialog(
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
               )
             }
+            Text(
+              stringResource(
+                R.string.settings_update_checked_at,
+                SimpleDateFormat("HH:mm:ss", java.util.Locale.getDefault())
+                  .format(Date(result.checkedAtMs)),
+              ),
+              style = labelSmallNarrow,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
           }
         }
 

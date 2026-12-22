@@ -1377,5 +1377,6 @@
   <string name="settings_update_available" translatable="true" description="Shown when a newer release exists on GitHub.">New version available: %1$s</string>
   <string name="settings_update_release_link" translatable="true" description="Link opening the GitHub release page of the new version.">Open release page</string>
   <string name="settings_update_check_failed" translatable="true" description="Shown when the GitHub update check failed.">Update check failed: %1$s</string>
+  <string name="settings_update_checked_at" translatable="true" description="Shows when the last update check ran.">Checked at %1$s</string>
 
 </resources>
