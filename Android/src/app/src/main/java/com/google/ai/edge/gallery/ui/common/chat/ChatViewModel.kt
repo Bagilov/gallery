@@ -547,7 +547,9 @@ abstract class ChatViewModel(
     addItemDescription: String,
     customData: Any? = null,
   ) {
-    val accelerator = model.currentAccelerator?.name ?: ""
+    val accelerator =
+      runtimeExecutor?.acceleratorLabel?.ifEmpty { model.currentAccelerator?.name ?: "" }
+        ?: (model.currentAccelerator?.name ?: "")
     val newMessagesByModel = _uiState.value.messagesByModel.toMutableMap()
     val newMessages = newMessagesByModel[model.name]?.toMutableList() ?: mutableListOf()
 

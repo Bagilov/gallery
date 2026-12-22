@@ -89,6 +89,12 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 import kotlin.math.min
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import com.google.ai.edge.gallery.updates.UpdateCheckResult
+import com.google.ai.edge.gallery.updates.UpdateChecker
+import kotlinx.coroutines.launch
 
 private val THEME_OPTIONS = listOf(Theme.THEME_AUTO, Theme.THEME_LIGHT, Theme.THEME_DARK)
 
@@ -113,6 +119,13 @@ fun SettingsDialog(
   val focusRequester = remember { FocusRequester() }
   val interactionSource = remember { MutableInteractionSource() }
   var showTos by remember { mutableStateOf(false) }
+  val updateContext = LocalContext.current
+  val updateScope = rememberCoroutineScope()
+  var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
+  var checkingUpdates by remember { mutableStateOf(false) }
+  LaunchedEffect(Unit) {
+    updateResult = UpdateChecker.check(updateContext, BuildConfig.VERSION_NAME, force = false)
+  }
 
   Dialog(onDismissRequest = onDismissed) {
     val focusManager = LocalFocusManager.current
@@ -144,6 +157,71 @@ fun SettingsDialog(
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.offset(y = (-6).dp),
           )
+          ClickableLink(
+            url = "https://bagilov.tech",
+            linkText = stringResource(R.string.fork_author),
+            textAlign = TextAlign.Start,
+            modifier = Modifier.offset(y = (-6).dp),
+          )
+          ClickableLink(
+            url = UpdateChecker.REPO_URL,
+            linkText = stringResource(R.string.settings_github_link),
+            textAlign = TextAlign.Start,
+            modifier = Modifier.offset(y = (-6).dp),
+          )
+          Row(verticalAlignment = Alignment.CenterVertically) {
+            TextButton(
+              enabled = !checkingUpdates,
+              onClick = {
+                updateScope.launch {
+                  checkingUpdates = true
+                  updateResult =
+                    UpdateChecker.check(updateContext, BuildConfig.VERSION_NAME, force = true)
+                  checkingUpdates = false
+                }
+              },
+            ) {
+              Text(
+                stringResource(
+                  if (checkingUpdates) R.string.settings_update_checking
+                  else R.string.settings_check_updates
+                )
+              )
+            }
+          }
+          updateResult?.let { result ->
+            if (result.error != null) {
+              Text(
+                stringResource(R.string.settings_update_check_failed, result.error),
+                style = labelSmallNarrow,
+                color = MaterialTheme.colorScheme.error,
+              )
+            } else if (result.updateAvailable) {
+              Text(
+                stringResource(
+                  R.string.settings_update_available,
+                  result.latest ?: "?",
+                ),
+                style = labelSmallNarrow,
+              )
+              result.release?.pageUrl?.takeIf { it.isNotEmpty() }?.let { url ->
+                ClickableLink(
+                  url = url,
+                  linkText = stringResource(R.string.settings_update_release_link),
+                  textAlign = TextAlign.Start,
+                )
+              }
+            } else {
+              Text(
+                stringResource(
+                  R.string.settings_update_up_to_date,
+                  result.latest ?: result.current,
+                ),
+                style = labelSmallNarrow,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+              )
+            }
+          }
         }
 
         Column(

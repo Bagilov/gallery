@@ -22,6 +22,7 @@ import android.util.Log
 import com.google.ai.edge.gallery.data.DataStoreRepository
 import com.google.ai.edge.gallery.intents.FileSystemHandler
 import com.google.ai.edge.gallery.mcp.McpServersProvider
+import com.google.ai.edge.gallery.services.vectorsearch.SemanticSearchService
 import com.google.ai.edge.gallery.tools.AskInfoToolAction
 import com.google.ai.edge.gallery.tools.CallJsSkillResultImage
 import com.google.ai.edge.gallery.tools.RunMcpTool
@@ -46,12 +47,14 @@ private const val IMAGE_KEY_SECRET = "tool___image_generation_api_key"
  *
  * - `web_search`: keyless DuckDuckGo + Wikipedia search.
  * - `file_search`: name/content search over the agent file sandbox.
+ * - `semantic_search`: meaning-based search over the background-indexed device text files.
  * - `code_interpreter`: JavaScript in an isolated WebView (no Python runtime exists on-device).
  * - `image_generation`: OpenAI-compatible images API with a user-supplied key; result is saved to
  *   the sandbox and shown in chat.
  * - `computer_use`: device control through the accessibility service (user-enabled, per-session
  *   permission prompt).
  * - `local_shell`: a virtual shell over the file sandbox (Android apps cannot spawn an OS shell).
+ * - `list_apps`: installed applications (name + package) via PackageManager.
  * - `hosted_mcp`: lists/calls connected MCP tools through the same permission gate as `run_mcp`.
  *
  * Method names are converted to snake_case by the LiteRT-LM tool runtime, so `webSearch` is
@@ -86,11 +89,15 @@ class OpenAiAgentsToolSet(
   ): Map<String, String> {
     progress("Searching the web for \"$query\"")
     return try {
-      val results = runBlocking(Dispatchers.IO) { WebSearchClient.search(query, maxResults) }
+      val results =
+        runBlocking(Dispatchers.IO) { WebSearchClient.search(query, maxResults.coerceIn(1, 5)) }
       if (results.isEmpty()) {
         mapOf("status" to "succeeded", "result" to "[]", "note" to "No results found.")
       } else {
-        mapOf("status" to "succeeded", "result" to WebSearchClient.toJson(results))
+        mapOf(
+          "status" to "succeeded",
+          "result" to WebSearchClient.capResultJson(WebSearchClient.toJson(results)),
+        )
       }
     } catch (e: Exception) {
       Log.e(TAG, "web_search failed", e)
@@ -125,6 +132,38 @@ class OpenAiAgentsToolSet(
     } catch (e: Exception) {
       Log.e(TAG, "file_search failed", e)
       mapOf("status" to "failed", "error" to (e.message ?: "file search failed"))
+    }
+  }
+
+  /** Semantically searches the background-indexed device text files by meaning. */
+  @Tool(
+    description =
+      "Semantic search over indexed device text files by meaning, not exact keywords. Returns the most relevant file chunks with path, similarity and text. Use for conceptual queries like 'notes about the trip budget'. If empty, files may still be indexing in the background."
+  )
+  fun semanticSearch(
+    @ToolParam(description = "The natural-language query describing what to find.") query: String,
+    @ToolParam(description = "Maximum number of chunks to return. Use 8 if not specified.")
+    maxResults: Int,
+  ): Map<String, String> {
+    if (query.isBlank()) {
+      return mapOf("status" to "failed", "error" to "query must not be empty")
+    }
+    progress("Semantic search for \"$query\"")
+    return try {
+      val hits =
+        runBlocking(Dispatchers.IO) { SemanticSearchService.search(context, query, maxResults) }
+      if (hits.isEmpty()) {
+        mapOf(
+          "status" to "succeeded",
+          "result" to "[]",
+          "note" to "No indexed matches yet; files may still be indexing in the background.",
+        )
+      } else {
+        mapOf("status" to "succeeded", "result" to SemanticSearchService.toJson(hits))
+      }
+    } catch (e: Exception) {
+      Log.e(TAG, "semantic_search failed", e)
+      mapOf("status" to "failed", "error" to (e.message ?: "semantic search failed"))
     }
   }
 
@@ -225,7 +264,7 @@ class OpenAiAgentsToolSet(
   /** Controls the device UI through the accessibility service (on-device computer use). */
   @Tool(
     description =
-      "Control the device like a computer: screenshot, read the UI tree, tap, swipe, type text, press keys, open apps. Pass a JSON action, e.g. {\"action\":\"screenshot\"}, {\"action\":\"tap\",\"x\":100,\"y\":200}, {\"action\":\"ui_tree\"}, {\"action\":\"type\",\"text\":\"hello\"}, {\"action\":\"key\",\"key\":\"back\"}, {\"action\":\"open_app\",\"package\":\"com.android.settings\"}, {\"action\":\"status\"}, {\"action\":\"enable\"}. Requires the user to enable the accessibility service once."
+      "Control the device like a computer: screenshot, read the UI tree, tap, swipe, type text, press keys, open apps. Pass a JSON action, e.g. {\"action\":\"screenshot\"}, {\"action\":\"tap\",\"x\":100,\"y\":200}, {\"action\":\"ui_tree\"}, {\"action\":\"type\",\"text\":\"hello\"}, {\"action\":\"key\",\"key\":\"back\"}, {\"action\":\"open_app\",\"package\":\"com.android.settings\"}, {\"action\":\"status\"}, {\"action\":\"enable\"}, {\"action\":\"app_info\"}. Requires the user to enable the accessibility service once. This is for controlling the screen, NOT for reading files: for file access use the file intents and request_all_files_access instead. On sideloaded installs the service may be blocked as a 'Restricted setting': call {\"action\":\"app_info\"} and have the user allow restricted settings first."
   )
   fun computerUse(
     @ToolParam(description = "JSON object describing the action, with an 'action' field.")
@@ -284,6 +323,38 @@ class OpenAiAgentsToolSet(
     } catch (e: Exception) {
       Log.e(TAG, "local_shell failed", e)
       mapOf("status" to "failed", "error" to (e.message ?: "shell command failed"))
+    }
+  }
+
+  /** Lists installed apps through PackageManager (name + package name). */
+  @Tool(
+    description =
+      "List the apps installed on this device, returning each app's display name and package name plus a total count. Use to answer what apps are installed, check whether a specific app is present, find a package name, or count apps. No user permission prompt is needed."
+  )
+  fun listApps(
+    @ToolParam(
+      description =
+        "Optional filter text matched against app name or package name. Empty string lists all apps."
+    )
+    query: String,
+    @ToolParam(
+      description =
+        "'true' = only launchable apps (with a launcher icon); 'false' = every installed package. Use 'true' if not specified."
+    )
+    launchableOnly: String,
+  ): Map<String, String> {
+    progress("Listing installed apps")
+    return try {
+      val apps =
+        InstalledApps.list(context, query, launchableOnly.trim().lowercase() != "false")
+      mapOf(
+        "status" to "succeeded",
+        "result" to InstalledApps.toJson(apps),
+        "count" to apps.size.toString(),
+      )
+    } catch (e: Exception) {
+      Log.e(TAG, "list_apps failed", e)
+      mapOf("status" to "failed", "error" to (e.message ?: "list apps failed"))
     }
   }
 

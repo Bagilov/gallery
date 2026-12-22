@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+// Size exception (>300 lines): single top app bar composable combining navigation, model/API picker
+// chip, skill and history actions; kept together to preserve one cohesive layout.
 package com.google.ai.edge.gallery.ui.common
 
 import android.os.Bundle
@@ -51,6 +53,7 @@ import androidx.compose.ui.unit.dp
 import com.google.ai.edge.gallery.BuildConfig
 import com.google.ai.edge.gallery.GalleryEvent
 import com.google.ai.edge.gallery.R
+import com.google.ai.edge.gallery.agent.api.ApiProviderConfig
 import com.google.ai.edge.gallery.customtasks.agentchat.agentSkillTopK
 import com.google.ai.edge.gallery.customtasks.agentchat.agentSkillTopKAdjusted
 import com.google.ai.edge.gallery.data.BuiltInTaskId
@@ -86,6 +89,9 @@ fun ModelPageAppBar(
   onSystemPromptChanged: (String) -> Unit = {},
   shouldShowHistoryButton: Boolean = false,
   onHistoryClicked: (Model) -> Unit = {},
+  apiProviders: List<ApiProviderConfig> = emptyList(),
+  activeApiProviderId: String? = null,
+  onApiProviderSelected: (ApiProviderConfig) -> Unit = {},
 ) {
   var showConfigDialog by remember { mutableStateOf(false) }
   val modelManagerUiState by modelManagerViewModel.uiState.collectAsState()
@@ -125,6 +131,9 @@ fun ModelPageAppBar(
             initialModel = model,
             modelManagerViewModel = modelManagerViewModel,
             onModelSelected = onModelSelected,
+            apiProviders = apiProviders,
+            activeApiProviderId = activeApiProviderId,
+            onApiProviderSelected = onApiProviderSelected,
           )
         }
       }

@@ -30,6 +30,8 @@ import androidx.core.content.ContextCompat.checkSelfPermission
 import androidx.core.net.toUri
 import com.google.ai.edge.gallery.notifications.NotificationScheduleManagerEntryPoint
 import com.google.ai.edge.gallery.proto.ScheduledNotification
+import com.google.ai.edge.gallery.services.filecategorizer.FileCategorizationIntent
+import com.google.ai.edge.gallery.selfimprove.SelfImprovementManager
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import dagger.hilt.android.EntryPointAccessors
@@ -78,15 +80,44 @@ enum class IntentAction(val action: String) {
   READ_CALENDAR_EVENTS("read_calendar_events"),
   GET_CURRENT_DATE_AND_TIME("get_current_date_and_time"),
   SCHEDULE_NOTIFICATION("schedule_notification"),
+  RECENT_ACTIONS("recent_actions"),
+  LIST_SCHEDULED_NOTIFICATIONS("list_scheduled_notifications"),
+  CANCEL_SCHEDULED_NOTIFICATION("cancel_scheduled_notification"),
   READ_FILE("read_file"),
   WRITE_FILE("write_file"),
   LIST_FILES("list_files"),
+  SEARCH_FILES("search_files"),
+  FIND_DUPLICATES("find_duplicates"),
   DELETE_FILE("delete_file"),
+  MKDIR("mkdir"),
+  MOVE_FILE("move_file"),
+  MOVE_FILES("move_files"),
+  ORGANIZE_FILES("organize_files"),
   PICK_FILE("pick_file"),
   IMPORT_DEVICE_FILE("import_device_file"),
   EXPORT_FILE("export_file"),
   CHOOSE_SAVE_DIRECTORY("choose_save_directory"),
-  LIST_SAVE_DIRECTORIES("list_save_directories");
+  LIST_SAVE_DIRECTORIES("list_save_directories"),
+  STORAGE_STATUS("storage_status"),
+  REQUEST_ALL_FILES_ACCESS("request_all_files_access"),
+  NAVIGATE_TO("navigate_to"),
+  OPEN_APP("open_app"),
+  DIAL_PHONE("dial_phone"),
+  OPEN_URL("open_url"),
+  SEARCH_WEB("search_web"),
+  PLAY_MEDIA("play_media"),
+  RUN_APPLET("run_applet"),
+  LIST_APPLETS("list_applets"),
+  APPLET_INFO("applet_info"),
+  LIST_SKILLS("list_skills"),
+  SAVE_SKILL("save_skill"),
+  ROLLBACK_SKILL("rollback_skill"),
+  IMPROVEMENT_STATUS("improvement_status"),
+  COMMIT_IMPROVEMENT("commit_improvement"),
+  ROLLBACK_IMPROVEMENT("rollback_improvement"),
+  INSTALL_APPLET("install_applet"),
+  SCHEDULE_APPLET("schedule_applet"),
+  SET_VOLUME("set_volume");
 
   companion object {
     fun from(action: String): IntentAction? = entries.find { it.action == action }
@@ -111,12 +142,38 @@ data class ScheduleNotificationParams(
 object IntentHandler {
   private const val TAG = "IntentHandler"
 
+  /**
+   * Executes an intent and records it in the on-device [ActionJournal] (transparency and the
+   * `recent_actions` intent). The journal write never throws.
+   */
   suspend fun handleAction(
     context: Context,
     action: String,
     parameters: String,
     // requestPermission is a suspend function that takes a permission string and returns true if
     // the permission is granted, false otherwise.
+    requestPermission: suspend (String) -> Boolean,
+    dataStoreRepository: com.google.ai.edge.gallery.data.DataStoreRepository? = null,
+    actionChannel: kotlinx.coroutines.channels.SendChannel<com.google.ai.edge.gallery.tools.ToolAction>? = null,
+  ): String {
+    val result =
+      handleActionInternal(
+        context = context,
+        action = action,
+        parameters = parameters,
+        requestPermission = requestPermission,
+        dataStoreRepository = dataStoreRepository,
+        actionChannel = actionChannel,
+      )
+    SelfImprovementManager.recordActionResult(context, action, result)
+    ActionJournal.record(context, action, parameters, result)
+    return result
+  }
+
+  private suspend fun handleActionInternal(
+    context: Context,
+    action: String,
+    parameters: String,
     requestPermission: suspend (String) -> Boolean,
     dataStoreRepository: com.google.ai.edge.gallery.data.DataStoreRepository? = null,
     actionChannel: kotlinx.coroutines.channels.SendChannel<com.google.ai.edge.gallery.tools.ToolAction>? = null,
@@ -210,10 +267,20 @@ object IntentHandler {
       IntentAction.SCHEDULE_NOTIFICATION -> {
         scheduleNotification(context, parameters)
       }
+      IntentAction.RECENT_ACTIONS -> ScheduleIntents.recentActions(context, parameters)
+      IntentAction.LIST_SCHEDULED_NOTIFICATIONS -> ScheduleIntents.list(context)
+      IntentAction.CANCEL_SCHEDULED_NOTIFICATION -> ScheduleIntents.cancel(context, parameters)
       IntentAction.READ_FILE -> FileSystemHandler.readFile(context, parameters, dataStoreRepository)
       IntentAction.WRITE_FILE -> FileSystemHandler.writeFile(context, parameters, dataStoreRepository)
       IntentAction.LIST_FILES -> FileSystemHandler.listFiles(context, parameters, dataStoreRepository)
+      IntentAction.SEARCH_FILES -> FileSearchHandler.searchFiles(context, parameters, dataStoreRepository)
+      IntentAction.FIND_DUPLICATES ->
+        FileDuplicateHandler.findDuplicates(context, parameters, dataStoreRepository)
       IntentAction.DELETE_FILE -> FileSystemHandler.deleteFile(context, parameters)
+      IntentAction.MKDIR -> FileStructureHandler.makeDirectory(context, parameters)
+      IntentAction.MOVE_FILE -> FileStructureHandler.moveFile(context, parameters)
+      IntentAction.MOVE_FILES -> FileStructureHandler.moveFiles(context, parameters)
+      IntentAction.ORGANIZE_FILES -> FileCategorizationIntent.organize(context, parameters)
       IntentAction.PICK_FILE -> SafIntentHandler.pickFile(context, parameters, actionChannel)
       IntentAction.IMPORT_DEVICE_FILE ->
         SafIntentHandler.importDeviceFile(context, parameters)
@@ -222,6 +289,27 @@ object IntentHandler {
       IntentAction.CHOOSE_SAVE_DIRECTORY -> SafIntentHandler.chooseSaveDirectory(actionChannel)
       IntentAction.LIST_SAVE_DIRECTORIES ->
         SafIntentHandler.listSaveDirectories(context, dataStoreRepository)
+      IntentAction.STORAGE_STATUS -> SafIntentHandler.storageStatus(context, dataStoreRepository)
+      IntentAction.REQUEST_ALL_FILES_ACCESS -> SafIntentHandler.requestAllFilesAccess(actionChannel)
+      IntentAction.NAVIGATE_TO -> AppControlHandler.navigateTo(context, parameters)
+      IntentAction.OPEN_APP -> AppControlHandler.openApp(context, parameters)
+      IntentAction.DIAL_PHONE -> AppControlHandler.dialPhone(context, parameters)
+      IntentAction.OPEN_URL -> AppControlHandler.openUrl(context, parameters)
+      IntentAction.SEARCH_WEB -> AppControlHandler.searchWeb(context, parameters)
+      IntentAction.PLAY_MEDIA -> AppControlHandler.playMedia(context, parameters)
+      IntentAction.SET_VOLUME -> AppControlHandler.setVolume(context, parameters)
+      IntentAction.RUN_APPLET -> AppletBridge.runApplet(context, parameters)
+      IntentAction.LIST_APPLETS -> AppletBridge.listApplets(context)
+      IntentAction.APPLET_INFO -> AppletBridge.appletInfo(context)
+      IntentAction.LIST_SKILLS -> SkillAuthorIntents.list(context)
+      IntentAction.SAVE_SKILL -> SkillAuthorIntents.save(context, parameters)
+      IntentAction.ROLLBACK_SKILL -> SkillAuthorIntents.rollback(context, parameters)
+      IntentAction.IMPROVEMENT_STATUS -> SelfImprovementManager.status(context)
+      IntentAction.COMMIT_IMPROVEMENT -> SelfImprovementManager.commit(context, "manual commit")
+      IntentAction.ROLLBACK_IMPROVEMENT ->
+        SelfImprovementManager.rollback(context, "manual rollback")
+      IntentAction.INSTALL_APPLET -> AppletBridge.installApplet(context, parameters)
+      IntentAction.SCHEDULE_APPLET -> AppletBridge.scheduleApplet(context, parameters)
       null -> "failed"
     }
   }

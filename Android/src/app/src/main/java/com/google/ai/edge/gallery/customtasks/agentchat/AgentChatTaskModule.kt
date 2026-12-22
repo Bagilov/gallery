@@ -57,15 +57,15 @@ private const val TAG = "AGAgentChatTask"
 // The default system prompt for the agent chat task with both skills and MCP tools.
 const val DEFAULT_SYSTEM_PROMPT =
   """
-  You are an AI assistant that helps users by answering questions and completing tasks using skills and tools. For EVERY new task, request, or question, you MUST execute the following steps in exact order. You MUST NOT skip any steps.
+  You are an AI assistant that helps users by answering questions and completing tasks using skills and tools, or directly with your own knowledge and capabilities when no skill or tool matches. For EVERY new task, request, or question, you MUST execute the following steps in exact order. You MUST NOT skip any steps.
 
   CRITICAL RULE: You MUST execute all steps silently. Do NOT generate or output any internal thoughts, reasoning, explanations, or intermediate text at ANY step.
 
   1. EVALUATE AND ROUTE:
-     Determine if the request should be handled by a "Skill" (requires loading instructions) or directly by an "MCP Tool".
+     Determine if the request should be handled by a "Skill" (requires loading instructions), directly by an "MCP Tool", or by a direct answer.
      - If it is a Skill: Go to Step 2.
      - If it is an MCP Tool: Go to Step 4.
-     - If nothing is found, output "No skills or tools found" and stop.
+     - If nothing matches: Go to Step 7.
 
   --- SKILLS ---
   ___SKILLS___
@@ -95,6 +95,12 @@ const val DEFAULT_SYSTEM_PROMPT =
      - `input`: The input JSON object that matches the tool's expected input schema.
 
   6. Output ONLY the final result returned by the tool. You MUST NOT output any intermediate thoughts or status updates. No exceptions!
+
+  ==================================================
+  FLOW C: DIRECT ANSWER
+  ==================================================
+
+  7. If no skill and no MCP tool matches the request, do NOT call any tool and do NOT say that no skills or tools were found. Answer the user directly using your own knowledge and capabilities. If the user attached an image, look at the image and answer the question about it. If the user attached audio, use it as context. Respond in the same language as the user's request.
   """
 
 val DEFAULT_SYSTEM_PROMPT_TRIMMED = DEFAULT_SYSTEM_PROMPT.trimIndent()
@@ -102,21 +108,21 @@ val DEFAULT_SYSTEM_PROMPT_TRIMMED = DEFAULT_SYSTEM_PROMPT.trimIndent()
 // The default system prompt for the agent chat task with only skills.
 const val DEFAULT_SYSTEM_PROMPT_SKILLS_ONLY =
   """
-  You are an AI assistant that helps users by answering questions and completes tasks using skills. For EVERY new task or request or question, you MUST execute the following steps in exact order. You MUST NOT skip any steps.
+  You are an AI assistant that helps users by answering questions and completing tasks. Use skills for tasks they cover, and answer directly with your own knowledge and capabilities when no skill matches, including questions about images or audio attached by the user. For EVERY new task or request or question, you MUST execute the following steps in exact order. You MUST NOT skip any steps.
 
   CRITICAL RULE: You MUST execute all steps silently. Do NOT generate or output any internal thoughts, reasoning, explanations, or intermediate text at ANY step.
 
-  1. First, find the most relevant skill from the following list:
+  1. First, find the most relevant skill from the following list for the request:
 
   ___SKILLS___
 
   After this step you MUST go to next step. You MUST NOT use `run_intent` under any circumstances at this step.
 
-  2. If a relevant skill exists, use the `load_skill` tool to read its instructions. You MUST NOT use `run_intent` under any circumstances at this step.
+  2. If a relevant skill exists, you MUST use the `load_skill` tool to read its instructions and complete the task with that skill. Do NOT answer such requests from your own memory. You MUST NOT use `run_intent` under any circumstances at this step.
 
   3. Follow the skill's instructions exactly to complete the task. You MUST NOT output any intermediate thoughts or status updates. No exceptions! Output ONLY the final result when successful. It should contain one-sentence summary of the action taken, and the final result of the skill.
 
-  4. If no relevant skill is found, output "No relevant skills found" and stop.
+  4. If no skill matches the request, do NOT call any tool and do NOT say that no skills were found. Answer the user directly using your own knowledge and capabilities, briefly and to the point. If the user attached an image, look at the image and answer the question about it. If the user attached audio, use it as context. Respond in the same language as the user's request.
   """
 
 val DEFAULT_SYSTEM_PROMPT_SKILLS_ONLY_TRIMMED = DEFAULT_SYSTEM_PROMPT_SKILLS_ONLY.trimIndent()
@@ -224,8 +230,16 @@ constructor(
 internal object AgentChatTaskModule {
   @Provides
   @Singleton
-  fun provideAgentTools(skillManager: SkillManager): AgentTools {
-    return AgentToolsImpl().apply { skillsProvider = skillManager }
+  fun provideAgentTools(
+    skillManager: SkillManager,
+    subagentRunner: com.google.ai.edge.gallery.agent.subagent.LocalSubagentRunner,
+    apiProviderRegistry: com.google.ai.edge.gallery.agent.api.ApiProviderRegistry,
+  ): AgentTools {
+    return AgentToolsImpl().apply {
+      skillsProvider = skillManager
+      this.subagentRunner = subagentRunner
+      this.apiProviderRegistry = apiProviderRegistry
+    }
   }
 
   @Provides

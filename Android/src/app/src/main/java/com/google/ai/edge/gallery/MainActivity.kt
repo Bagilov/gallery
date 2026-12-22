@@ -65,6 +65,8 @@ class MainActivity : ComponentActivity() {
   private val modelManagerViewModel: ModelManagerViewModel by viewModels()
   private var splashScreenAboutToExit: Boolean = false
   private var contentSet: Boolean = false
+  private val deepLinkData =
+    androidx.compose.runtime.mutableStateOf<android.net.Uri?>(null)
 
   override fun onCreate(savedInstanceState: Bundle?) {
     // We intentionally pass null to discard the saved instance state bundle.
@@ -90,6 +92,10 @@ class MainActivity : ComponentActivity() {
       }
     }
 
+    // Route shared text / selected text into the agent chat as a reviewable deep-link prompt.
+    ShareInHandler.deepLinkForShare(intent)?.let { link -> intent.data = link.toUri() }
+    deepLinkData.value = intent.data
+
     fun setContent() {
       if (contentSet) {
         return
@@ -98,7 +104,11 @@ class MainActivity : ComponentActivity() {
       setContent {
         GalleryTheme {
           Surface(modifier = Modifier.fillMaxSize()) {
-            GalleryApp(modelManagerViewModel = modelManagerViewModel)
+            GalleryApp(
+              modelManagerViewModel = modelManagerViewModel,
+              deepLinkData = deepLinkData.value,
+              onDeepLinkConsumed = { deepLinkData.value = null },
+            )
 
             // Fade out a "mask" that has the same color as the background of the splash screen
             // to reveal the actual app content.
@@ -202,6 +212,10 @@ class MainActivity : ComponentActivity() {
         intent.data = link.toUri()
       }
     }
+
+    // Route shared text / selected text into the agent chat as a reviewable deep-link prompt.
+    ShareInHandler.deepLinkForShare(intent)?.let { link -> intent.data = link.toUri() }
+    deepLinkData.value = intent.data
   }
 
   override fun onResume() {

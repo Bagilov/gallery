@@ -20,9 +20,11 @@ import android.util.Log
 import com.google.gson.JsonArray
 import com.google.gson.JsonObject
 import com.google.gson.JsonParser
+import java.io.IOException
 import java.net.HttpURLConnection
 import java.net.URL
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
@@ -30,6 +32,8 @@ import kotlinx.coroutines.flow.flowOn
 private const val TAG = "AGOpenAiTransport"
 private const val CONNECT_TIMEOUT_MS = 20_000
 private const val READ_TIMEOUT_MS = 300_000
+private const val MAX_ATTEMPTS = 3
+private const val RETRY_BACKOFF_MS = 500L
 
 /**
  * Provider-neutral chat transport (the oh-my-pi `streamFn` abstraction): the agent loop depends
@@ -49,48 +53,64 @@ class OpenAiCompatibleTransport(private val config: ApiProviderConfig) : ChatApi
   override fun stream(messages: List<ApiMessage>, tools: List<ApiToolSchema>): Flow<ApiStreamEvent> =
     flow {
         val body = buildRequestBody(messages, tools).apply { addProperty("model", config.model) }
-        val connection = openConnection(body)
-        try {
-          val code = connection.responseCode
-          if (code != HttpURLConnection.HTTP_OK) {
-            val errorBody = connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
-            emit(ApiStreamEvent.Failed(parseApiError(errorBody, code)))
-            return@flow
-          }
-          val pendingToolCalls = mutableMapOf<Int, PendingToolCall>()
-          var finishReason: String? = null
-          connection.inputStream.bufferedReader().useLines { lines ->
-            for (line in lines) {
-              if (!line.startsWith("data:")) continue
-              val payload = line.removePrefix("data:").trim()
-              if (payload == "[DONE]") break
-              val chunk = runCatching { JsonParser.parseString(payload).asJsonObject }.getOrNull()
-                ?: continue
-              val choice = chunk.getAsJsonArray("choices")?.firstOrNull()?.asJsonObject ?: continue
-              finishReason = choice.get("finish_reason")?.takeIf { it.isJsonPrimitive }?.asString
-                ?: finishReason
-              val delta = choice.getAsJsonObject("delta") ?: continue
-              delta.get("content")?.takeIf { it.isJsonPrimitive }?.asString?.let {
-                if (it.isNotEmpty()) emit(ApiStreamEvent.TextDelta(it))
-              }
-              delta.getAsJsonArray("tool_calls")?.forEach { element ->
-                accumulateToolCall(element.asJsonObject, pendingToolCalls)
+        var attempt = 0
+        var emitted = false
+        while (true) {
+          attempt++
+          var connection: HttpURLConnection? = null
+          try {
+            connection = openConnection(body)
+            val code = connection.responseCode
+            if (code != HttpURLConnection.HTTP_OK) {
+              val errorBody =
+                connection.errorStream?.bufferedReader()?.use { it.readText() }.orEmpty()
+              emit(ApiStreamEvent.Failed(parseApiError(errorBody, code)))
+              return@flow
+            }
+            val pendingToolCalls = mutableMapOf<Int, PendingToolCall>()
+            connection.inputStream.bufferedReader().useLines { lines ->
+              for (line in lines) {
+                if (!line.startsWith("data:")) continue
+                val payload = line.removePrefix("data:").trim()
+                if (payload == "[DONE]") break
+                val chunk =
+                  runCatching { JsonParser.parseString(payload).asJsonObject }.getOrNull()
+                    ?: continue
+                val choice = chunk.getAsJsonArray("choices")?.firstOrNull()?.asJsonObject ?: continue
+                val delta = choice.getAsJsonObject("delta") ?: continue
+                delta.get("content")?.takeIf { it.isJsonPrimitive }?.asString?.let {
+                  if (it.isNotEmpty()) {
+                    emitted = true
+                    emit(ApiStreamEvent.TextDelta(it))
+                  }
+                }
+                delta.getAsJsonArray("tool_calls")?.forEach { element ->
+                  accumulateToolCall(element.asJsonObject, pendingToolCalls)
+                }
               }
             }
+            if (pendingToolCalls.isNotEmpty()) {
+              val calls =
+                pendingToolCalls.toSortedMap().values.map {
+                  ApiToolCall(id = it.id, name = it.name, argumentsJson = it.arguments.toString())
+                }
+              emitted = true
+              emit(ApiStreamEvent.ToolCalls(calls))
+            }
+            emit(ApiStreamEvent.Completed)
+            return@flow
+          } catch (e: Exception) {
+            if (shouldRetry(emitted, attempt, e)) {
+              Log.w(TAG, "transient stream failure (attempt $attempt), retrying", e)
+              delay(RETRY_BACKOFF_MS * attempt)
+              continue
+            }
+            Log.e(TAG, "stream failed", e)
+            emit(ApiStreamEvent.Failed(e.message ?: "API stream failed"))
+            return@flow
+          } finally {
+            connection?.disconnect()
           }
-          if (pendingToolCalls.isNotEmpty()) {
-            val calls =
-              pendingToolCalls.toSortedMap().values.map {
-                ApiToolCall(id = it.id, name = it.name, argumentsJson = it.arguments.toString())
-              }
-            emit(ApiStreamEvent.ToolCalls(calls))
-          }
-          emit(ApiStreamEvent.Completed)
-        } catch (e: Exception) {
-          Log.e(TAG, "stream failed", e)
-          emit(ApiStreamEvent.Failed(e.message ?: "API stream failed"))
-        } finally {
-          connection.disconnect()
         }
       }
       .flowOn(Dispatchers.IO)
@@ -104,6 +124,9 @@ class OpenAiCompatibleTransport(private val config: ApiProviderConfig) : ChatApi
     connection.doOutput = true
     connection.setRequestProperty("Content-Type", "application/json")
     connection.setRequestProperty("Accept", "text/event-stream")
+    // Fresh connection per turn: a pooled keep-alive socket closed by the peer during a long tool
+    // run otherwise aborts the next request with "Software caused connection abort".
+    connection.setRequestProperty("Connection", "close")
     if (config.apiKey.isNotEmpty()) {
       connection.setRequestProperty("Authorization", "Bearer ${config.apiKey}")
     }
@@ -200,6 +223,13 @@ class OpenAiCompatibleTransport(private val config: ApiProviderConfig) : ChatApi
             addProperty("content", message.content)
           }
       }
+
+    /**
+     * Whether a failed attempt may be retried: only transient network [IOException]s, only before
+     * any content was emitted (so retries never duplicate tokens), and only within [MAX_ATTEMPTS].
+     */
+    internal fun shouldRetry(emitted: Boolean, attempt: Int, error: Throwable): Boolean =
+      !emitted && attempt < MAX_ATTEMPTS && error is IOException
 
     /** Extracts a human-readable API error message; exposed for unit tests. */
     internal fun parseApiError(body: String, httpCode: Int): String {

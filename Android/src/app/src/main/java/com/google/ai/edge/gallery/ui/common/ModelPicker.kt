@@ -49,9 +49,11 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.google.ai.edge.gallery.R
+import com.google.ai.edge.gallery.agent.api.ApiProviderConfig
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.ui.common.modelitem.StatusIcon
@@ -63,6 +65,9 @@ fun ModelPicker(
   task: Task,
   modelManagerViewModel: ModelManagerViewModel,
   onModelSelected: (Model) -> Unit,
+  apiProviders: List<ApiProviderConfig> = emptyList(),
+  activeApiProviderId: String? = null,
+  onApiProviderSelected: (ApiProviderConfig) -> Unit = {},
 ) {
   val modelManagerUiState by modelManagerViewModel.uiState.collectAsState()
   var showMemoryWarning by remember { mutableStateOf(false) }
@@ -92,7 +97,7 @@ fun ModelPicker(
 
     // Model list.
     for (model in task.models) {
-      val selected = model.name == modelManagerUiState.selectedModel.name
+      val selected = activeApiProviderId == null && model.name == modelManagerUiState.selectedModel.name
       Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
@@ -146,6 +151,59 @@ fun ModelPicker(
             modifier = Modifier.size(16.dp),
             contentDescription = stringResource(R.string.cd_selected_icon),
           )
+        }
+      }
+    }
+
+    // External API models configured for the agent. Selecting one routes inference through the
+    // API instead of the on-device model.
+    if (apiProviders.isNotEmpty()) {
+      Row(
+        modifier = Modifier.padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+      ) {
+        Text(
+          stringResource(R.string.picker_api_models),
+          modifier = Modifier.fillMaxWidth(),
+          style = MaterialTheme.typography.titleMedium,
+          color = getTaskIconColor(task = task),
+        )
+      }
+      for (provider in apiProviders) {
+        val selected = provider.id == activeApiProviderId
+        Row(
+          verticalAlignment = Alignment.CenterVertically,
+          horizontalArrangement = Arrangement.SpaceBetween,
+          modifier =
+            Modifier.fillMaxWidth()
+              .clickable { onApiProviderSelected(provider) }
+              .background(
+                if (selected) MaterialTheme.colorScheme.surfaceContainer else Color.Transparent
+              )
+              .padding(horizontal = 16.dp, vertical = 8.dp),
+        ) {
+          Spacer(modifier = Modifier.width(24.dp))
+          Column(modifier = Modifier.weight(1f)) {
+            Text(
+              provider.displayName.ifEmpty { provider.model },
+              style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+              "${provider.model} · ${provider.baseUrl}",
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              style = labelSmallNarrow.copy(lineHeight = 10.sp),
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
+          }
+          if (selected) {
+            Icon(
+              Icons.Filled.CheckCircle,
+              modifier = Modifier.size(16.dp),
+              contentDescription = stringResource(R.string.cd_selected_icon),
+            )
+          }
         }
       }
     }

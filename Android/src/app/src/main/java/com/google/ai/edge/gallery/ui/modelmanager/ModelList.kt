@@ -24,10 +24,12 @@ package com.google.ai.edge.gallery.ui.modelmanager
 import androidx.compose.ui.platform.LocalContext
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -43,10 +45,14 @@ import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateMapOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +67,9 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.google.ai.edge.gallery.R
+import com.google.ai.edge.gallery.agent.api.ApiProviderRegistryEntryPoint
+import com.google.ai.edge.gallery.customtasks.agentchat.ApiModelsBottomSheet
+import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.data.supportModelBenchmark
@@ -73,6 +82,7 @@ import com.google.ai.edge.gallery.ui.common.modelitem.ModelItem
 import com.google.ai.edge.gallery.ui.common.rememberDelayedAnimationProgress
 import com.google.ai.edge.gallery.ui.theme.bodyLargeNarrow
 import com.google.ai.edge.gallery.ui.theme.headlineLargeMedium
+import dagger.hilt.android.EntryPointAccessors
 
 private const val TAG = "AGModelList"
 private val CONTENT_ANIMATION_OFFSET = 16.dp
@@ -178,6 +188,20 @@ fun ModelList(
       )
     }
   val modelItemExpandedStates = remember { mutableStateMapOf<String, Boolean>() }
+
+  val context = LocalContext.current
+  val apiRegistry =
+    remember {
+      EntryPointAccessors.fromApplication(
+        context.applicationContext,
+        ApiProviderRegistryEntryPoint::class.java,
+      ).apiProviderRegistry()
+    }
+  val apiProviders by apiRegistry.providers.collectAsState()
+  val activeApiProviderId by apiRegistry.activeProviderId.collectAsState()
+  val isAgentTask = task.id == BuiltInTaskId.LLM_AGENT_CHAT
+  val apiActive = isAgentTask && activeApiProviderId != null
+  var showApiModelsSheet by remember { mutableStateOf(false) }
 
   Box(
     contentAlignment = Alignment.BottomEnd,
@@ -307,6 +331,67 @@ fun ModelList(
         }
       }
 
+      // External API models for the agent task, so an API LLM can be used without downloading a
+      // local model first.
+      if (isAgentTask) {
+        item(key = "apiModelsSection") {
+          Column(modifier = Modifier.fillMaxWidth().padding(horizontal = 8.dp)) {
+            Row(
+              verticalAlignment = Alignment.CenterVertically,
+              horizontalArrangement = Arrangement.SpaceBetween,
+              modifier = Modifier.fillMaxWidth(),
+            ) {
+              Text(
+                stringResource(R.string.picker_api_models),
+                color = MaterialTheme.colorScheme.onSurface,
+                style = MaterialTheme.typography.labelLarge,
+              )
+              TextButton(onClick = { showApiModelsSheet = true }) {
+                Text(stringResource(R.string.api_models_title))
+              }
+            }
+            if (apiProviders.isEmpty()) {
+              Text(
+                stringResource(R.string.api_none),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                modifier = Modifier.padding(vertical = 4.dp),
+              )
+            }
+            for (provider in apiProviders) {
+              Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier =
+                  Modifier.fillMaxWidth()
+                    .clickable { apiRegistry.activate(provider.id) }
+                    .padding(vertical = 6.dp),
+              ) {
+                Column(modifier = Modifier.weight(1f)) {
+                  Text(provider.displayName.ifEmpty { provider.model }, fontWeight = FontWeight.Medium)
+                  Text(
+                    "${provider.model} · ${provider.baseUrl}",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                  )
+                }
+                if (provider.id == activeApiProviderId) {
+                  Text(
+                    stringResource(R.string.api_active),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.primary,
+                  )
+                } else {
+                  TextButton(onClick = { apiRegistry.activate(provider.id) }) {
+                    Text(stringResource(R.string.api_use))
+                  }
+                }
+              }
+            }
+          }
+        }
+      }
+
       // Title for recommended models.
       if (!models.isEmpty()) {
         item(key = "recommendedModelsTitle") {
@@ -334,6 +419,7 @@ fun ModelList(
             modelManagerViewModel = modelManagerViewModel,
             onModelClicked = onModelClicked,
             onBenchmarkClicked = onBenchmarkClicked,
+            bypassDownload = apiActive,
             expanded = expanded,
             onExpanded = { modelItemExpandedStates[model.name] = it },
             isBenchmarkSupported = model.supportModelBenchmark,
@@ -373,6 +459,7 @@ fun ModelList(
             modelManagerViewModel = modelManagerViewModel,
             onModelClicked = onModelClicked,
             onBenchmarkClicked = onBenchmarkClicked,
+            bypassDownload = apiActive,
             isBenchmarkSupported = model.supportModelBenchmark,
             modifier =
               Modifier.graphicsLayer {
@@ -396,6 +483,10 @@ fun ModelList(
           )
           .align(Alignment.BottomCenter)
     )
+  }
+
+  if (showApiModelsSheet) {
+    ApiModelsBottomSheet(onDismiss = { showApiModelsSheet = false })
   }
 }
 

@@ -36,6 +36,18 @@ object SharedStorage {
 
   fun root(): File = Environment.getExternalStorageDirectory()
 
+  /**
+   * Actionable failure for device-storage calls made without the grant. Names the intent that opens
+   * the system settings and the picker fallbacks, so the agent asks for access instead of reporting
+   * that only its sandbox is reachable.
+   */
+  fun accessDeniedMessage(): String =
+    "failed: all files access is not granted. Call run_intent with intent=" +
+      "'request_all_files_access' to open the system settings, ask the user to enable the toggle " +
+      "for this app, then retry the file request. Fallbacks: pick_file (user picks the file) or " +
+      "choose_save_directory (user grants a folder). Device storage is reachable once granted; " +
+      "never report that only the sandbox is available."
+
   /** Resolves a shared-storage-relative path, confined to the shared root. */
   fun resolve(path: String): File = resolveWithinSharedRoot(root(), path)
 
@@ -90,6 +102,24 @@ object SharedStorage {
     if (append && target.exists()) target.appendText(content) else target.writeText(content)
     return cleaned
   }
+
+  /** Creates a directory (with parents) in shared storage; returns the shared-root-relative path. */
+  fun mkdir(path: String): String = makeDirectoryWithinRoot(root(), path)
+
+  /**
+   * Moves a file or directory within shared storage; returns the destination's root-relative path.
+   * Never overwrites an existing destination and never deletes data outright (rename, or
+   * copy-then-remove across filesystems).
+   */
+  fun move(source: String, destination: String): String = moveFileWithinRoot(root(), source, destination)
+
+  /**
+   * Moves many files into [destinationDir] within shared storage in one call; returns per-source
+   * successes and failures. Used by `move_files` so organizing shared storage does not require one
+   * intent (and one model round-trip) per file.
+   */
+  fun moveBatch(sources: List<String>, destinationDir: String): BatchMoveResult =
+    moveBatchWithinRoot(root(), sources, destinationDir)
 
   /** Copies a shared-storage file into the agent sandbox; returns the sandbox-relative path. */
   fun importToSandbox(context: Context, path: String): String {

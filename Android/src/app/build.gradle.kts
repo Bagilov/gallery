@@ -18,6 +18,8 @@ import org.jetbrains.kotlin.gradle.dsl.JvmTarget
 
 plugins {
   alias(libs.plugins.android.application)
+  alias(libs.plugins.kotlin.kapt)
+  alias(libs.plugins.objectbox)
   // Note: set apply to true to enable google-services (requires google-services.json).
   alias(libs.plugins.google.services) apply false
   alias(libs.plugins.kotlin.compose)
@@ -36,8 +38,8 @@ android {
     applicationId = "com.google.aiedge.gallery"
     minSdk = 31
     targetSdk = 37
-    versionCode = 47
-    versionName = "1.1.0"
+    versionCode = 50
+    versionName = "1.2.2"
 
     // Needed for HuggingFace auth workflows.
     // Use the scheme of the "Redirect URLs" in HuggingFace app.
@@ -73,6 +75,12 @@ kotlin {
   compilerOptions {
     jvmTarget.set(JvmTarget.JVM_11)
     freeCompilerArgs.addAll("-Xskip-metadata-version-check")
+  }
+}
+
+kapt {
+  arguments {
+    arg("objectbox.myObjectBoxPackage", "com.google.ai.edge.gallery.services.vectorsearch")
   }
 }
 
@@ -135,6 +143,9 @@ dependencies {
   implementation(libs.ktor.client.core)
   implementation(libs.tasks.vision)
   implementation(libs.tasks.retrieval)
+  implementation(libs.tasks.text)
+  implementation(libs.objectbox.android)
+  implementation(libs.objectbox.kotlin)
   implementation(libs.androidx.media3.exoplayer)
   implementation(libs.androidx.media3.transformer)
   implementation(libs.androidx.media3.ui)

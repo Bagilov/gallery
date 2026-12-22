@@ -69,6 +69,7 @@ fun DownloadModelPanel(
   downloadButtonBackgroundColor: Color = MaterialTheme.colorScheme.surfaceContainer,
   isUpdatable: Boolean = false,
   canShowTryIt: Boolean = true,
+  bypassDownload: Boolean = false,
 ) {
   with(sharedTransitionScope) {
     Row(
@@ -184,6 +185,7 @@ fun DownloadModelPanel(
           onClicked = onTryItClicked,
           compact = !isExpanded,
           canShowTryIt = canShowTryIt,
+          bypassDownload = bypassDownload,
           modifier =
             Modifier.sharedElement(
               sharedContentState =

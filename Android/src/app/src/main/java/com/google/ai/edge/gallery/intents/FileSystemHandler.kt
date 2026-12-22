@@ -19,68 +19,10 @@ package com.google.ai.edge.gallery.intents
 import android.content.Context
 import android.util.Log
 import com.google.ai.edge.gallery.data.DataStoreRepository
-import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 import java.io.File
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-
-/**
- * Parameters for the read/write/delete/list file intents.
- *
- * @property path Path relative to the agent file sandbox root (or to [directory] when set). An
- *   empty string refers to the root itself.
- * @property content Text content to persist for a write. Ignored by read/delete/list.
- * @property append Whether a write appends to an existing file instead of replacing it.
- * @property directory Optional name of a user-granted save directory. When set, write/list operate
- *   inside that directory instead of the sandbox.
- * @property fileName Optional target file name used by `export_file`.
- */
-@JsonClass(generateAdapter = true)
-data class FileOperationParams(
-  val path: String = "",
-  val content: String? = null,
-  val append: Boolean = false,
-  val directory: String? = null,
-  val fileName: String? = null,
-)
-
-/** A single entry returned by [FileSystemHandler.listFiles]. */
-@JsonClass(generateAdapter = true)
-data class FileEntryDto(
-  val name: String,
-  val path: String,
-  val isDirectory: Boolean,
-  val sizeBytes: Long,
-)
-
-/** JSON payload returned by [FileSystemHandler.listFiles]. */
-@JsonClass(generateAdapter = true) data class ListFilesResponse(val files: List<FileEntryDto>)
-
-/** JSON payload returned by [FileSystemHandler.readFile]. */
-@JsonClass(generateAdapter = true) data class ReadFileResponse(val path: String, val content: String)
-
-/**
- * Resolves [relativePath] under [root] and rejects any result that escapes [root].
- *
- * The comparison uses canonical paths, so `..` segments and symlinks cannot be used to break out of
- * the sandbox. An empty [relativePath] resolves to [root] itself.
- *
- * @throws SecurityException if the resolved path is not [root] or a descendant of it.
- */
-internal fun resolveWithinRoot(root: File, relativePath: String): File {
-  val cleaned = relativePath.trim().trimStart('/', '\\')
-  val candidate = if (cleaned.isEmpty()) root else File(root, cleaned)
-  val canonicalRoot = root.canonicalFile
-  val canonicalCandidate = candidate.canonicalFile
-  val insideRoot =
-    canonicalCandidate == canonicalRoot ||
-      canonicalCandidate.path.startsWith(canonicalRoot.path + File.separator)
-  if (!insideRoot) {
-    throw SecurityException("Path escapes the sandbox: $relativePath")
-  }
-  return canonicalCandidate
-}
 
 /**
  * Implements app-scoped filesystem read/write/list/delete intents invoked by the agent through the
@@ -91,9 +33,11 @@ internal fun resolveWithinRoot(root: File, relativePath: String): File {
  * Every path is canonicalized and validated against the sandbox root to prevent traversal outside
  * it.
  *
- * Reading and writing arbitrary shared locations (Downloads, Documents, other providers) is not
- * handled here: it requires the Storage Access Framework and an activity-result flow that the
- * current intent dispatch does not yet support.
+ * Reading and writing shared device storage (Download, Documents, DCIM, …) goes through
+ * [SharedStorage] and requires the user-granted "All files access"; user-granted SAF folders go
+ * through [SafFileOperations]. [FilePathRouting] decides which area a path addresses, so absolute
+ * device paths emitted by the model reach shared storage instead of being re-rooted into the
+ * sandbox. Delete stays sandbox-only.
  */
 object FileSystemHandler {
   private const val TAG = "AGFileSystemHandler"
@@ -139,27 +83,28 @@ object FileSystemHandler {
     withContext(Dispatchers.IO) {
       try {
         val params = parseParams(parameters)
-        val directory = params.directory?.trim().orEmpty()
-        if (directory == SharedStorage.DEVICE_DIRECTORY) {
+        val root = rootDir(context)
+        val routed =
+          FilePathRouting.route(root, SharedStorage.root(), params.path, params.directory)
+        if (routed.location == FileLocation.DEVICE) {
           if (!SharedStorage.isGranted()) {
-            return@withContext "failed: all files access is not granted. Ask the user to enable " +
-              "it in the Files panel, or use a granted save directory instead."
+            return@withContext SharedStorage.accessDeniedMessage()
           }
-          val entries = SharedStorage.list(params.path)
+          val entries = SharedStorage.list(routed.path)
           return@withContext MOSHI.adapter(ListFilesResponse::class.java)
             .toJson(ListFilesResponse(files = entries))
         }
-        if (directory.isNotEmpty()) {
+        if (routed.location == FileLocation.GRANTED_DIRECTORY) {
           val tree =
             SafFileOperations.grantedTrees(context, dataStoreRepository ?: return@withContext MISSING_REPO)
-              .find { it.name == directory }
-              ?: return@withContext "failed: unknown save directory: $directory"
-          val entries = SafFileOperations.listTree(context, tree.uri, params.path)
+              .find { it.name == routed.directory }
+              ?: return@withContext "failed: unknown save directory: ${routed.directory}"
+          val entries = SafFileOperations.listTree(context, tree.uri, routed.path)
           return@withContext MOSHI.adapter(ListFilesResponse::class.java)
             .toJson(ListFilesResponse(files = entries))
         }
-        val root = rootDir(context).canonicalFile
-        val target = resolveWithinRoot(root, params.path)
+        val canonicalRoot = root.canonicalFile
+        val target = resolveWithinRoot(canonicalRoot, routed.path)
         if (!target.exists()) {
           return@withContext "failed: path does not exist: ${params.path}"
         }
@@ -172,7 +117,7 @@ object FileSystemHandler {
             .map { entry ->
               FileEntryDto(
                 name = entry.name,
-                path = entry.relativeTo(root).path,
+                path = entry.relativeTo(canonicalRoot).path,
                 isDirectory = entry.isDirectory,
                 sizeBytes = if (entry.isFile) entry.length() else 0L,
               )
@@ -193,27 +138,27 @@ object FileSystemHandler {
     withContext(Dispatchers.IO) {
       try {
         val params = parseParams(parameters)
-        val directory = params.directory?.trim().orEmpty()
-        if (directory == SharedStorage.DEVICE_DIRECTORY) {
+        val routed =
+          FilePathRouting.route(rootDir(context), SharedStorage.root(), params.path, params.directory)
+        if (routed.location == FileLocation.DEVICE) {
           if (!SharedStorage.isGranted()) {
-            return@withContext "failed: all files access is not granted. Ask the user to enable " +
-              "it in the Files panel, or use a granted save directory instead."
+            return@withContext SharedStorage.accessDeniedMessage()
           }
-          val content = SharedStorage.read(params.path)
+          val content = SharedStorage.read(routed.path)
           return@withContext MOSHI.adapter(ReadFileResponse::class.java)
             .toJson(ReadFileResponse(path = params.path, content = content))
         }
-        if (directory.isNotEmpty()) {
+        if (routed.location == FileLocation.GRANTED_DIRECTORY) {
           val repo = dataStoreRepository ?: return@withContext MISSING_REPO
           val tree =
-            SafFileOperations.grantedTrees(context, repo).find { it.name == directory }
-              ?: return@withContext "failed: unknown save directory: $directory"
-          val content = SafFileOperations.readFromTree(context, tree.uri, params.path)
+            SafFileOperations.grantedTrees(context, repo).find { it.name == routed.directory }
+              ?: return@withContext "failed: unknown save directory: ${routed.directory}"
+          val content = SafFileOperations.readFromTree(context, tree.uri, routed.path)
           return@withContext MOSHI.adapter(ReadFileResponse::class.java)
             .toJson(ReadFileResponse(path = params.path, content = content))
         }
         val root = rootDir(context)
-        val target = resolveWithinRoot(root, params.path)
+        val target = resolveWithinRoot(root, routed.path)
         if (!target.exists() || !target.isFile) {
           return@withContext "failed: file does not exist: ${params.path}"
         }
@@ -242,28 +187,28 @@ object FileSystemHandler {
         if (content.length > MAX_WRITE_BYTES) {
           return@withContext "failed: content too large (${content.length} chars)"
         }
-        val directory = params.directory?.trim().orEmpty()
-        if (directory == SharedStorage.DEVICE_DIRECTORY) {
+        val routed =
+          FilePathRouting.route(rootDir(context), SharedStorage.root(), params.path, params.directory)
+        if (routed.location == FileLocation.DEVICE) {
           if (!SharedStorage.isGranted()) {
-            return@withContext "failed: all files access is not granted. Ask the user to enable " +
-              "it in the Files panel, or use a granted save directory instead."
+            return@withContext SharedStorage.accessDeniedMessage()
           }
-          val written = SharedStorage.write(params.path, content, params.append)
+          val written = SharedStorage.write(routed.path, content, params.append)
           return@withContext "succeeded: wrote ${content.length} chars to $written in device storage"
         }
-        if (directory.isNotEmpty()) {
+        if (routed.location == FileLocation.GRANTED_DIRECTORY) {
           val repo = dataStoreRepository ?: return@withContext MISSING_REPO
           val tree =
-            SafFileOperations.grantedTrees(context, repo).find { it.name == directory }
-              ?: return@withContext "failed: unknown save directory: $directory. " +
+            SafFileOperations.grantedTrees(context, repo).find { it.name == routed.directory }
+              ?: return@withContext "failed: unknown save directory: ${routed.directory}. " +
                 "Use list_save_directories to see granted directories, or choose_save_directory " +
                 "to ask the user for a new one."
           val written =
-            SafFileOperations.writeToTree(context, tree.uri, params.path, content, params.append)
-          return@withContext "succeeded: wrote ${content.length} chars to $written in \"$directory\""
+            SafFileOperations.writeToTree(context, tree.uri, routed.path, content, params.append)
+          return@withContext "succeeded: wrote ${content.length} chars to $written in \"${routed.directory}\""
         }
         val root = rootDir(context)
-        val target = resolveWithinRoot(root, params.path)
+        val target = resolveWithinRoot(root, routed.path)
         if (target.isDirectory) {
           return@withContext "failed: path is a directory: ${params.path}"
         }
@@ -286,7 +231,12 @@ object FileSystemHandler {
       try {
         val params = parseParams(parameters)
         val root = rootDir(context)
-        val target = resolveWithinRoot(root, params.path)
+        val routed =
+          FilePathRouting.route(root, SharedStorage.root(), params.path, params.directory)
+        if (routed.location != FileLocation.SANDBOX) {
+          return@withContext "failed: delete_file only works inside the agent sandbox"
+        }
+        val target = resolveWithinRoot(root, routed.path)
         if (target == root.canonicalFile) {
           return@withContext "failed: refusing to delete the sandbox root"
         }

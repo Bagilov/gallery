@@ -153,7 +153,8 @@ open class LlmChatViewModelBase(
     onError: (String) -> Unit,
     allowThinking: Boolean = false,
   ) {
-    val accelerator = model.currentAccelerator?.name ?: ""
+    val accelerator =
+      runtimeExecutor.acceleratorLabel.ifEmpty { model.currentAccelerator?.name ?: "" }
     viewModelScope.launch(Dispatchers.Default) {
       setInProgress(true)
       setPreparing(true)

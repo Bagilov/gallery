@@ -438,7 +438,12 @@ object LlmChatModelHelper : LlmModelHelper {
           statusCode = InferenceStatus.Code.ERROR,
           errorMessage = e.message ?: "Unknown error",
         )
-      throw e
+      // Cancellation is a normal control-flow signal and must keep propagating. Any other failure
+      // (e.g. a native template/engine error) is reported through onError instead of rethrown:
+      // rethrowing escapes the inference coroutine and crashes the whole app.
+      if (e is CancellationException) throw e
+      Log.e(TAG, "Failed to start inference for '${model.name}'", e)
+      onError("Error: ${e.message ?: "Unknown error"}")
     }
   }
 

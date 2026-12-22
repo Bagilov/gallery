@@ -93,6 +93,8 @@ fun LlmChatScreen(
   skillCount: Int = 0,
   mcpCount: Int = 0,
   mcpToolsCount: Int = 0,
+  initialSessionId: String? = null,
+  onInitialSessionConsumed: () -> Unit = {},
 ) {
   ChatViewWrapper(
     viewModel = viewModel,
@@ -119,6 +121,8 @@ fun LlmChatScreen(
     showImagePicker = showImagePicker,
     showAudioPicker = showAudioPicker,
     getActiveSkills = getActiveSkills,
+    initialSessionId = initialSessionId,
+    onInitialSessionConsumed = onInitialSessionConsumed,
   )
 }
 
@@ -246,6 +250,8 @@ fun ChatViewWrapper(
   skillCount: Int = 0,
   mcpCount: Int = 0,
   mcpToolsCount: Int = 0,
+  initialSessionId: String? = null,
+  onInitialSessionConsumed: () -> Unit = {},
 ) {
   val context = LocalContext.current
   val task = modelManagerViewModel.getTaskById(id = taskId)!!
@@ -410,5 +416,7 @@ fun ChatViewWrapper(
     onSystemPromptChanged = onSystemPromptChanged,
     sendMessageTrigger = sendMessageTrigger,
     showAudioPicker = showAudioPicker,
+    initialSessionId = initialSessionId,
+    onInitialSessionConsumed = onInitialSessionConsumed,
   )
 }

@@ -37,6 +37,7 @@ class E2EDataStoreRepository : DataStoreRepository {
   private val secrets = mutableMapOf<String, String>()
   private val safTrees = mutableMapOf<String, String>()
   private val providers = mutableListOf<ApiProviderProto>()
+  var activeApiProviderId: String = ""
 
   override fun saveTextInputHistory(history: List<String>) {}
   override fun readTextInputHistory(): List<String> = emptyList()
@@ -56,6 +57,8 @@ class E2EDataStoreRepository : DataStoreRepository {
   }
   override fun readApiProviders(): List<ApiProviderProto> = providers.toList()
   override fun deleteApiProvider(id: String) { providers.removeAll { it.id == id } }
+  override fun readActiveApiProviderId(): String = activeApiProviderId
+  override fun saveActiveApiProviderId(id: String) { activeApiProviderId = id }
   override fun saveAccessTokenData(accessToken: String, refreshToken: String, expiresAt: Long) {}
   override fun clearAccessTokenData() {}
   override fun readAccessTokenData(): AccessTokenData? = null

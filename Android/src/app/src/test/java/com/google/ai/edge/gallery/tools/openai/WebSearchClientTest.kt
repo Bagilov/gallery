@@ -80,4 +80,19 @@ class WebSearchClientTest {
   fun parseWikipedia_handles_missing_query() {
     assertTrue(WebSearchClient.parseWikipedia("{}", 5).isEmpty())
   }
+
+  @Test
+  fun capResultJson_keeps_short_json_unchanged() {
+    val json = """[{"title":"a","url":"u","snippet":"s"}]"""
+    assertEquals(json, WebSearchClient.capResultJson(json, 500))
+  }
+
+  @Test
+  fun capResultJson_cuts_on_result_boundary_into_valid_array() {
+    val items = (1..5).joinToString(",") { """{"title":"t$it","url":"u","snippet":"$it"}""" }
+    val json = "[$items]"
+    val capped = WebSearchClient.capResultJson(json, 80)
+    assertTrue(capped.length <= 80)
+    assertTrue(capped.startsWith("[{") && capped.endsWith("}]"))
+  }
 }

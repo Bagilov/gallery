@@ -29,6 +29,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Delete
+import androidx.compose.material.icons.outlined.Edit
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
@@ -46,6 +47,7 @@ import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -56,15 +58,18 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.google.ai.edge.gallery.R
+import com.google.ai.edge.gallery.agent.api.ApiConnectionCheck
+import com.google.ai.edge.gallery.agent.api.ApiConnectionResult
 import com.google.ai.edge.gallery.agent.api.ApiProviderConfig
 import com.google.ai.edge.gallery.agent.api.ApiProviderRegistryEntryPoint
 import dagger.hilt.android.EntryPointAccessors
 import java.util.UUID
+import kotlinx.coroutines.launch
 
 /** Bottom sheet managing external OpenAI-compatible API providers for the agent. */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ApiModelsBottomSheet(onDismiss: () -> Unit) {
+fun ApiModelsBottomSheet(onDismiss: () -> Unit, onActivationChanged: (Boolean) -> Unit = {}) {
   val context = LocalContext.current
   val registry =
     remember {
@@ -77,6 +82,8 @@ fun ApiModelsBottomSheet(onDismiss: () -> Unit) {
   val activeId by registry.activeProviderId.collectAsState()
   val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
   var showAddDialog by remember { mutableStateOf(false) }
+  var editingProvider by remember { mutableStateOf<ApiProviderConfig?>(null) }
+  var pendingDelete by remember { mutableStateOf<ApiProviderConfig?>(null) }
 
   LaunchedEffect(Unit) { registry.refresh() }
 
@@ -106,7 +113,10 @@ fun ApiModelsBottomSheet(onDismiss: () -> Unit) {
           Text(stringResource(R.string.api_add_provider))
         }
         if (activeId != null) {
-          TextButton(onClick = { registry.activate(null) }) {
+          TextButton(onClick = {
+            registry.activate(null)
+            onActivationChanged(false)
+          }) {
             Text(stringResource(R.string.api_deactivate))
           }
         }
@@ -141,11 +151,17 @@ fun ApiModelsBottomSheet(onDismiss: () -> Unit) {
               color = MaterialTheme.colorScheme.primary,
             )
           } else {
-            TextButton(onClick = { registry.activate(provider.id) }) {
+            TextButton(onClick = {
+              registry.activate(provider.id)
+              onActivationChanged(true)
+            }) {
               Text(stringResource(R.string.api_use))
             }
           }
-          IconButton(onClick = { registry.delete(provider.id) }) {
+          IconButton(onClick = { editingProvider = provider }) {
+            Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.api_edit))
+          }
+          IconButton(onClick = { pendingDelete = provider }) {
             Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.delete))
           }
         }
@@ -153,30 +169,78 @@ fun ApiModelsBottomSheet(onDismiss: () -> Unit) {
     }
   }
 
-  if (showAddDialog) {
+  val dialogProvider = editingProvider
+  if (showAddDialog || dialogProvider != null) {
     AddApiProviderDialog(
+      initial = dialogProvider,
       onSave = { config ->
         registry.save(config)
         showAddDialog = false
+        editingProvider = null
       },
-      onDismiss = { showAddDialog = false },
+      onDismiss = {
+        showAddDialog = false
+        editingProvider = null
+      },
+    )
+  }
+
+  val toDelete = pendingDelete
+  if (toDelete != null) {
+    AlertDialog(
+      onDismissRequest = { pendingDelete = null },
+      title = { Text(stringResource(R.string.api_delete_title)) },
+      text = {
+        Text(stringResource(R.string.api_delete_message, toDelete.displayName.ifEmpty { toDelete.model }))
+      },
+      confirmButton = {
+        TextButton(
+          onClick = {
+            registry.delete(toDelete.id)
+            onActivationChanged(registry.activeProviderId.value != null)
+            pendingDelete = null
+          }
+        ) {
+          Text(stringResource(R.string.delete))
+        }
+      },
+      dismissButton = {
+        TextButton(onClick = { pendingDelete = null }) { Text(stringResource(R.string.cancel)) }
+      },
     )
   }
 }
 
 @Composable
 private fun AddApiProviderDialog(
+  initial: ApiProviderConfig? = null,
   onSave: (ApiProviderConfig) -> Unit,
   onDismiss: () -> Unit,
 ) {
-  var name by remember { mutableStateOf("") }
-  var baseUrl by remember { mutableStateOf("https://api.openai.com/v1") }
+  var name by remember { mutableStateOf(initial?.displayName ?: "") }
+  var baseUrl by remember { mutableStateOf(initial?.baseUrl ?: "https://api.openai.com/v1") }
   var apiKey by remember { mutableStateOf("") }
-  var model by remember { mutableStateOf("gpt-4o-mini") }
-  val valid = baseUrl.isNotBlank() && model.isNotBlank()
+  var model by remember { mutableStateOf(initial?.model ?: "gpt-4o-mini") }
+  var testing by remember { mutableStateOf(false) }
+  var testResult by remember { mutableStateOf<String?>(null) }
+  val scope = rememberCoroutineScope()
+  val messageOk = stringResource(R.string.api_test_ok)
+  val messageModelFound = stringResource(R.string.api_test_model_found)
+  val messageModelMissing = stringResource(R.string.api_test_model_missing)
+  val messageFailed = stringResource(R.string.api_test_failed)
+  val effectiveKey = apiKey.trim().ifEmpty { initial?.apiKey.orEmpty() }
+  val trimmedUrl = baseUrl.trim()
+  val valid =
+    (trimmedUrl.startsWith("http://") || trimmedUrl.startsWith("https://")) &&
+      model.isNotBlank()
   AlertDialog(
     onDismissRequest = onDismiss,
-    title = { Text(stringResource(R.string.api_add_provider)) },
+    title = {
+      Text(
+        if (initial != null) stringResource(R.string.api_edit)
+        else stringResource(R.string.api_add_provider)
+      )
+    },
     text = {
       Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
         OutlinedTextField(
@@ -197,6 +261,12 @@ private fun AddApiProviderDialog(
           label = { Text(stringResource(R.string.api_api_key)) },
           singleLine = true,
           visualTransformation = PasswordVisualTransformation(),
+          supportingText =
+            if (initial != null) {
+              { Text(stringResource(R.string.api_key_keep_hint)) }
+            } else {
+              null
+            },
         )
         OutlinedTextField(
           value = model,
@@ -204,24 +274,58 @@ private fun AddApiProviderDialog(
           label = { Text(stringResource(R.string.api_model_id)) },
           singleLine = true,
         )
+        testResult?.let {
+          Text(
+            it,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+          )
+        }
       }
     },
     confirmButton = {
-      TextButton(
-        enabled = valid,
-        onClick = {
-          onSave(
-            ApiProviderConfig(
-              id = UUID.randomUUID().toString(),
-              displayName = name.ifBlank { model },
-              baseUrl = baseUrl.trim(),
-              apiKey = apiKey.trim(),
-              model = model.trim(),
+      Row(verticalAlignment = Alignment.CenterVertically) {
+        TextButton(
+          enabled = valid && !testing,
+          onClick = {
+            testing = true
+            testResult = null
+            scope.launch {
+              testResult =
+                when (val result = ApiConnectionCheck.check(trimmedUrl, effectiveKey)) {
+                  is ApiConnectionResult.Ok -> {
+                    val modelId = model.trim()
+                    val base = messageOk.format(result.modelIds.size)
+                    if (result.modelIds.contains(modelId)) {
+                      "$base · ${messageModelFound.format(modelId)}"
+                    } else {
+                      "$base · ${messageModelMissing.format(modelId)}"
+                    }
+                  }
+                  is ApiConnectionResult.Failed -> messageFailed.format(result.message)
+                }
+              testing = false
+            }
+          },
+        ) {
+          Text(stringResource(R.string.api_test_connection))
+        }
+        TextButton(
+          enabled = valid,
+          onClick = {
+            onSave(
+              ApiProviderConfig(
+                id = initial?.id ?: UUID.randomUUID().toString(),
+                displayName = name.ifBlank { model },
+                baseUrl = trimmedUrl,
+                apiKey = effectiveKey,
+                model = model.trim(),
+              )
             )
-          )
-        },
-      ) {
-        Text(stringResource(R.string.api_save))
+          },
+        ) {
+          Text(stringResource(R.string.api_save))
+        }
       }
     },
     dismissButton = {

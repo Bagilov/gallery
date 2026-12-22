@@ -19,6 +19,8 @@ package com.google.ai.edge.gallery
 import android.app.Application
 import com.google.ai.edge.gallery.data.DataStoreRepository
 import com.google.ai.edge.gallery.notifications.NotificationScheduleManager
+import com.google.ai.edge.gallery.selfimprove.SelfImprovementManager
+import com.google.ai.edge.gallery.services.vectorsearch.FileIndexingWorker
 import com.google.ai.edge.gallery.ui.theme.ThemeSettings
 import com.google.firebase.FirebaseApp
 import dagger.hilt.android.HiltAndroidApp
@@ -32,6 +34,9 @@ class GalleryApplication : Application() {
 
   override fun onCreate() {
     super.onCreate()
+    installSelfImprovementCrashHandler()
+    runCatching { SelfImprovementManager.recoverOnStartup(this) }
+      .onFailure { android.util.Log.w("GAGalleryApplication", "self-improvement recovery failed", it) }
     // Initialize the notification schedule manager to load the scheduled notifications from the
     // disk.
     notificationScheduleManager.initialize()
@@ -41,5 +46,21 @@ class GalleryApplication : Application() {
 
     FirebaseApp.initializeApp(this)
     firebaseAnalytics?.setAnalyticsCollectionEnabled(dataStoreRepository.readFirebaseAnalytics())
+
+    // Keep the on-device semantic file index up to date in the background.
+    FileIndexingWorker.schedulePeriodic(this)
+  }
+
+  private fun installSelfImprovementCrashHandler() {
+    val previous = Thread.getDefaultUncaughtExceptionHandler()
+    Thread.setDefaultUncaughtExceptionHandler { thread, throwable ->
+      runCatching { SelfImprovementManager.recordCrash(applicationContext) }
+      if (previous != null) {
+        previous.uncaughtException(thread, throwable)
+      } else {
+        android.os.Process.killProcess(android.os.Process.myPid())
+        kotlin.system.exitProcess(10)
+      }
+    }
   }
 }

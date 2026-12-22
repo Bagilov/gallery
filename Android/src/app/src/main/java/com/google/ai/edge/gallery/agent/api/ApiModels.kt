@@ -94,7 +94,12 @@ class ApiProviderRegistry @Inject constructor(private val dataStoreRepository: D
   private val _providers = MutableStateFlow(readAll())
   val providers: StateFlow<List<ApiProviderConfig>> = _providers.asStateFlow()
 
-  private val _activeProviderId = MutableStateFlow<String?>(null)
+  private val _activeProviderId =
+    MutableStateFlow(
+      dataStoreRepository.readActiveApiProviderId().takeIf { saved ->
+        saved.isNotEmpty() && _providers.value.any { it.id == saved }
+      }
+    )
   val activeProviderId: StateFlow<String?> = _activeProviderId.asStateFlow()
 
   val activeProvider: ApiProviderConfig?
@@ -116,7 +121,9 @@ class ApiProviderRegistry @Inject constructor(private val dataStoreRepository: D
   }
 
   fun activate(id: String?) {
-    _activeProviderId.value = id
+    val validId = id?.takeIf { candidate -> _providers.value.any { it.id == candidate } }
+    _activeProviderId.value = validId
+    dataStoreRepository.saveActiveApiProviderId(validId ?: "")
   }
 
   private fun readAll(): List<ApiProviderConfig> =

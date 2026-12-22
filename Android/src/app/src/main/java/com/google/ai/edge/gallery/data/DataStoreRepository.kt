@@ -85,6 +85,12 @@ interface DataStoreRepository {
   /** Removes an external API provider config by id. */
   fun deleteApiProvider(id: String)
 
+  /** Returns the persisted id of the active API provider, or an empty string for local mode. */
+  fun readActiveApiProviderId(): String
+
+  /** Persists the active API provider id; an empty string switches back to local models. */
+  fun saveActiveApiProviderId(id: String)
+
   fun saveAccessTokenData(accessToken: String, refreshToken: String, expiresAt: Long)
 
   fun clearAccessTokenData()
@@ -267,7 +273,20 @@ class DefaultDataStoreRepository(
         val builder = userData.toBuilder()
         val index = builder.apiProvidersList.indexOfFirst { it.id == id }
         if (index >= 0) builder.removeApiProviders(index)
+        if (builder.activeApiProviderId == id) builder.clearActiveApiProviderId()
         builder.build()
+      }
+    }
+  }
+
+  override fun readActiveApiProviderId(): String {
+    return runBlocking { userDataDataStore.data.first().activeApiProviderId }
+  }
+
+  override fun saveActiveApiProviderId(id: String) {
+    runBlocking {
+      userDataDataStore.updateData { userData ->
+        userData.toBuilder().setActiveApiProviderId(id).build()
       }
     }
   }

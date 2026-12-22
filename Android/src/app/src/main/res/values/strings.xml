@@ -35,9 +35,9 @@
   <string name="aichat_initializing_title" translatable="true" description="Status indicator when initializing model. [CHAR_LIMIT=31]">Initializing model</string>
   <string name="aichat_initializing_content" translatable="true" description="Loading message shown while a chat or translator session is initializing. [CHAR_LIMIT=110]">Sit tight, this can take up to 1 minute</string>
   <string name="app_intro" translatable="true" description="Introduction text shown on the home screen. [CHAR_LIMIT=90]">Explore a world of amazing on-device models from</string>
-  <string name="app_name" translatable="false">Google AI Edge Gallery</string>
-  <string name="app_name_first_part" translatable="false">Google AI</string>
-  <string name="app_name_second_part" translatable="false">Edge Gallery</string>
+  <string name="app_name" translatable="false">AI Agent</string>
+  <string name="app_name_first_part" translatable="false">AI</string>
+  <string name="app_name_second_part" translatable="false">Agent</string>
   <string name="askimage_emptystate_title" translatable="false">Ask Image</string>
   <string name="askimage_emptystate_content" translatable="true" description="Instructions shown when starting a chat with image input, explaining how to add images (up to 10). [CHAR_LIMIT=203]">To get started, tap the + below to add an image (max 10 images per chat) and type a prompt to ask a question about it!</string>
   <string name="askimage_emptystate_content_aicore" translatable="true" description="Instructions shown when starting a chat with image input for AICore models, explaining how to add a single image. [CHAR_LIMIT=200]">To get started, tap the + below to add an image (max 1 image per chat) and type a prompt to ask a question about it!</string>
@@ -206,7 +206,7 @@
   <string name="test" translatable="true" description="Button label or header for testing functionality. [CHAR_LIMIT=18]">Test</string>
   <string name="text_image_generation_text_field_placeholder" translatable="true" description="Placeholder hint in a text field for generating images from text prompts. [CHAR_LIMIT=30]">Type prompt…</string>
   <string name="text_input_placeholder_llm_chat" translatable="true" description="Placeholder hint in the chat message input field (e.g., 'Type prompt...'). [CHAR_LIMIT=30]">Type prompt…</string>
-  <string name="tos_dialog_title_app" translatable="true" description="Title of the onboarding Terms of Service dialog. [CHAR_LIMIT=45]">Welcome to Google AI Edge Gallery</string>
+  <string name="tos_dialog_title_app" translatable="true" description="Title of the onboarding Terms of Service dialog. [CHAR_LIMIT=45]">Welcome to AI Agent</string>
   <!-- Body text of the Terms of Service dialog. Contains links to Google Terms of Service and Privacy Policy. -->
   <string name="tos_dialog_body" translatable="true" description="Main legal and privacy text inside the Terms of Service dialog, including links to Google policies. [CHAR_LIMIT=997]">By using this app, you agree to the [Google Terms of Service](https://policies.google.com/terms?hl=en-US).\n\nThis app collects aggregated usage metrics to understand user engagement, such as error messages, app actions, IP inferred approximate location, OS version. This data is processed in accordance with the [Google Privacy Policy](https://policies.google.com/privacy?hl=en-US).\n\nYour use of each model is subject to the applicable model license terms.</string>
   <!-- Title of the Gemma Terms of Use dialog. -->
@@ -450,7 +450,7 @@
   <string name="mcp_tool_revoke_permission_content" translatable="true" description="Message asking the user if they are sure they want to revoke the automatic execution permission for the tool. [CHAR_LIMIT=135]">Are you sure you want to revoke permission to automatically call this tool?</string>
   <string name="manage_mcp_servers" translatable="true" description="Title of the screen/bottom sheet where users can manage Model Context Protocol (MCP) servers. [CHAR_LIMIT=31]">Manage MCP servers</string>
   <string name="add_mcp_server" translatable="true" description="Button label to add a new MCP server. [CHAR_LIMIT=26]">Add MCP server</string>
-  <string name="learn_more_about_mcp" translatable="true" description="Link text directing users to documentation about Model Context Protocol (MCP). [CHAR_LIMIT=90]">Learn more about MCP in Google AI Edge Gallery</string>
+  <string name="learn_more_about_mcp" translatable="true" description="Link text directing users to documentation about Model Context Protocol (MCP). [CHAR_LIMIT=90]">Learn more about MCP in AI Agent</string>
   <string name="learn_more_about_mcp_short" translatable="true" description="Link text to learn more about MCP (Model Context Protocol). [CHAR_LIMIT=18]">Learn more</string>
   <string name="search_mcp_server" translatable="true" description="Placeholder text in a search field to search for an MCP (Model Context Protocol) server. [CHAR_LIMIT=37]">Search for an MCP server</string>
   <plurals name="mcp_servers_count" translatable="true">
@@ -487,8 +487,8 @@
   <string name="new_chat" translatable="true" description="Button label to start a new chat session. [CHAR_LIMIT=18]">New chat</string>
   <!-- Displayed to clear all current chat history items from the list. -->
   <string name="clear_all" translatable="true" description="Button label to clear all chat history. [CHAR_LIMIT=18]">Clear all</string>
-  <!-- Displayed as a persistent notice at the bottom of the side bar regarding demo usage. -->
-  <string name="chat_history_demo_notice" translatable="true" description="Informational message stating that chat history is temporary and not saved permanently. [CHAR_LIMIT=75]">Chat history does not persist across demos.</string>
+  <!-- Displayed as a persistent notice at the bottom of the chat history side bar. -->
+  <string name="chat_history_demo_notice" translatable="true" description="Informational message stating that chat history is saved on this device and can be restored. [CHAR_LIMIT=75]">Chat history is saved on this device.</string>
   <!-- Title for warning dialog before clearing chat history. -->
   <string name="clear_history_dialog_title" translatable="true" description="Title of the confirmation dialog when clearing chat history. [CHAR_LIMIT=26]">Clear history?</string>
   <!-- Content descriptive text for the clear history warning dialog. -->
@@ -576,6 +576,23 @@
   <string name="cd_reset_session_icon" translatable="true" description="Accessibility description for the button to reset the current session. [CHAR_LIMIT=24]">Reset session</string>
   <!-- Content description spoken when the "model picker chip" is focused. -->
   <string name="cd_change_model" translatable="true" description="Accessibility description for the model picker chip, indicating the current model and how to change it. [CHAR_LIMIT=90]">Current model is %1$s. Tap to change model.</string>
+  <string name="cd_change_model_api" translatable="true" description="Accessibility description for the model picker chip when an external API provider is active. [CHAR_LIMIT=100]">Current model is %1$s (Cloud API). Tap to change model.</string>
+  <string name="drawer_applets_label" translatable="true" description="Drawer item opening the Applet runtime app.">Applets</string>
+  <string name="drawer_applets_description" translatable="true" description="Description under the Applets drawer item.">Apps created for the agent</string>
+  <string name="applet_app_not_installed" translatable="true" description="Toast when the Applet runtime app is not installed.">Applet app is not installed</string>
+  <string name="api_delete_title" translatable="true" description="Confirmation dialog title before deleting an API provider.">Delete provider?</string>
+  <string name="api_delete_message" translatable="true" description="Confirmation dialog message before deleting an API provider.">Remove "%1$s" from the API providers?</string>
+  <string name="api_key_keep_hint" translatable="true" description="Hint shown in the API key field when editing an existing provider.">Leave blank to keep the current key</string>
+  <string name="actions_title" translatable="true" description="Title of the Activity log screen listing agent actions.">Activity log</string>
+  <string name="actions_empty" translatable="true" description="Empty state of the Activity log screen.">No actions recorded yet</string>
+  <string name="home_agent_prompt_hint" translatable="true" description="Placeholder of the agent task input on the home screen.">What should the agent do?</string>
+  <string name="home_agent_send" translatable="true" description="Button sending the task from the home screen to the agent.">Send</string>
+  <string name="drawer_actions_description" translatable="true" description="Description under the Activity log drawer item.">Recent agent actions</string>
+  <string name="home_recent_chats_title" translatable="true" description="Heading above the recent agent chats on the home screen.">Recent chats</string>
+  <string name="chat_source_local" translatable="true" description="Label for chats executed by the on-device model.">Local</string>
+  <string name="chat_source_cloud" translatable="true" description="Label for chats executed through an external API provider.">Cloud API</string>
+  <string name="applets_empty" translatable="true" description="Empty state of the Applets screen when the Applet app has no installed applets.">No applets installed</string>
+  <string name="refresh" translatable="true" description="Button refreshing the current list.">Refresh</string>
   <!-- Content description spoken when the "close image viewer" icon is focused. -->
   <string name="cd_close_image_viewer_icon" translatable="true" description="Accessibility description for the button to close the image viewer. [CHAR_LIMIT=30]">Close image viewer</string>
   <!-- Content description spoken when the "copy to clipboard" icon is focused. -->
@@ -958,6 +975,16 @@
   <string name="smartalbum_preparing_photo_index" translatable="true" description="Notification text shown when preparing photo indexing. [CHAR_LIMIT=40]">Preparing photo index&#8230;</string>
   <!-- Notification progress text format for indexing photos. [CHAR_LIMIT=50] -->
   <string name="smartalbum_indexing_photos_progress" translatable="true" description="Notification progress text format for indexing photos, where %1$d is processed, %2$d is total, and %3$d is percentage. [CHAR_LIMIT=50]">Indexing photos: %1$d / %2$d (%3$d%%)</string>
+  <!-- Notification channel name for background file categorization. [CHAR_LIMIT=30] -->
+  <string name="filecategorizer_notification_channel_name" translatable="true" description="Notification channel name for background file categorization. [CHAR_LIMIT=30]">File Organizer</string>
+  <!-- Notification channel description for background file categorization. [CHAR_LIMIT=80] -->
+  <string name="filecategorizer_notification_channel_desc" translatable="true" description="Notification channel description for background file categorization. [CHAR_LIMIT=80]">Ongoing progress notification for organizing files with the on-device model</string>
+  <!-- Notification title while organizing files. [CHAR_LIMIT=30] -->
+  <string name="filecategorizer_notification_title" translatable="true" description="Notification title while organizing files. [CHAR_LIMIT=30]">Organizing files</string>
+  <!-- Notification text while preparing file categorization. [CHAR_LIMIT=40] -->
+  <string name="filecategorizer_preparing" translatable="true" description="Notification text while preparing file categorization. [CHAR_LIMIT=40]">Preparing categorization&#8230;</string>
+  <!-- Notification text while moving files into folders. [CHAR_LIMIT=40] -->
+  <string name="filecategorizer_moving" translatable="true" description="Notification text while moving files into folders. [CHAR_LIMIT=40]">Moving files into folders&#8230;</string>
   <!-- Status message showing count of photos being analyzed/indexed. [CHAR_LIMIT=40] -->
   <plurals name="smartalbum_adding_photos_format" translatable="true" description="Status message showing count of photos being analyzed/indexed. Photos is a generic term. [CHAR_LIMIT=40]">
     <item quantity="one">Analyzing %1$d photo…</item>
@@ -1324,7 +1351,8 @@
   <string name="file_manager_restart_hint" translatable="true" description="Hint shown after All files access is granted, because Android applies the storage view at process start. [CHAR_LIMIT=100]">All files access enabled. If device files do not appear, restart the app.</string>
   <string name="api_models" translatable="true" description="Label of the button opening the external API models panel. [CHAR_LIMIT=8]">API</string>
   <string name="api_models_title" translatable="true" description="Title of the external API models bottom sheet. [CHAR_LIMIT=30]">External API models</string>
-  <string name="api_models_hint" translatable="true" description="Hint explaining how API providers are used by the agent.">Connect any OpenAI-compatible endpoint (OpenAI, OpenRouter, vLLM, LM Studio…). After activating a provider, start a new chat or re-select the model to apply it. Tools and skills work the same as with on-device models.</string>
+  <string name="picker_api_models" translatable="true" description="Section title in the model picker listing external API models. [CHAR_LIMIT=20]">API models</string>
+  <string name="api_models_hint" translatable="true" description="Hint explaining how API providers are used by the agent.">Connect any OpenAI-compatible endpoint (OpenAI, OpenRouter, vLLM, LM Studio…). Activating a provider switches the agent to it right away; select a local model to switch back. Tools and skills work the same as with on-device models.</string>
   <string name="api_add_provider" translatable="true" description="Button adding a new API provider. [CHAR_LIMIT=20]">Add provider</string>
   <string name="api_provider_name" translatable="true" description="Field label for the provider display name. [CHAR_LIMIT=30]">Display name</string>
   <string name="api_base_url" translatable="true" description="Field label for the OpenAI-compatible base URL. [CHAR_LIMIT=30]">Base URL (…/v1)</string>
@@ -1335,5 +1363,19 @@
   <string name="api_deactivate" translatable="true" description="Button deactivating the external API and returning to on-device models. [CHAR_LIMIT=20]">Use on-device</string>
   <string name="api_none" translatable="true" description="Placeholder when no API providers are configured. [CHAR_LIMIT=40]">No API providers yet</string>
   <string name="api_save" translatable="true" description="Button saving a new API provider. [CHAR_LIMIT=12]">Save</string>
+  <string name="api_edit" translatable="true" description="Button editing an API provider. [CHAR_LIMIT=12]">Edit</string>
+  <string name="api_test_connection" translatable="true" description="Button probing the API endpoint with GET /models. [CHAR_LIMIT=20]">Test connection</string>
+  <string name="api_test_ok" translatable="true" description="Result when the endpoint responds and lists models.">Connection OK · %1$d models</string>
+  <string name="api_test_model_found" translatable="true" description="Result when the configured model id is listed by the endpoint.">Model "%1$s" is available</string>
+  <string name="api_test_model_missing" translatable="true" description="Result when the endpoint is reachable but the model id is not in its list.">Connected, but model "%1$s" is not in the list</string>
+  <string name="api_test_failed" translatable="true" description="Result when the endpoint probe failed.">Connection failed: %1$s</string>
+  <string name="fork_author" translatable="true" description="Attribution line linking to the author of this fork of AI Edge Gallery. [CHAR_LIMIT=40]">Fork by bagilov.tech</string>
+  <string name="settings_github_link" translatable="true" description="Link to the project repository on GitHub.">GitHub: Bagilov/gallery</string>
+  <string name="settings_check_updates" translatable="true" description="Button that checks GitHub for a newer app version.">Check for updates</string>
+  <string name="settings_update_checking" translatable="true" description="Shown while the update check is in progress.">Checking…</string>
+  <string name="settings_update_up_to_date" translatable="true" description="Shown when the installed version is the latest one.">You have the latest version (%1$s)</string>
+  <string name="settings_update_available" translatable="true" description="Shown when a newer release exists on GitHub.">New version available: %1$s</string>
+  <string name="settings_update_release_link" translatable="true" description="Link opening the GitHub release page of the new version.">Open release page</string>
+  <string name="settings_update_check_failed" translatable="true" description="Shown when the GitHub update check failed.">Update check failed: %1$s</string>
 
 </resources>

@@ -28,7 +28,9 @@ enum class ToolActionName() {
   ASK_MCP_TOOL_CALL_PERMISSION,
   PICK_FILES,
   CHOOSE_SAVE_DIRECTORY,
+  OPEN_ALL_FILES_ACCESS,
   RUN_SANDBOX_JS,
+  RUN_SANDBOX_PYTHON,
   ASK_DEVICE_CONTROL_PERMISSION,
 }
 
@@ -143,6 +145,13 @@ class ChooseSaveDirectoryToolAction(
 ) : ToolAction(name = ToolActionName.CHOOSE_SAVE_DIRECTORY)
 
 /**
+ * Emitted when the agent needs the user to grant "All files access" so device storage becomes
+ * reachable. The UI opens the system settings screen; there is no result to await because Android
+ * force-stops the app when the grant changes.
+ */
+class OpenAllFilesAccessToolAction : ToolAction(name = ToolActionName.OPEN_ALL_FILES_ACCESS)
+
+/**
  * Emitted to execute JavaScript in the isolated code-interpreter WebView (no skill bridge, no file
  * access). [result] completes with the raw JSON produced by the sandbox runtime.
  *
@@ -152,6 +161,17 @@ class SandboxJsToolAction(
   val code: String,
   val result: CompletableDeferred<String> = CompletableDeferred(),
 ) : ToolAction(name = ToolActionName.RUN_SANDBOX_JS)
+
+/**
+ * Emitted to execute Python in the isolated Skulpt WebView (no skill bridge). [result] completes
+ * with the raw JSON envelope `{result}` (captured stdout) or `{error}` produced by the runtime.
+ *
+ * @property code The Python source to evaluate.
+ */
+class SandboxPythonToolAction(
+  val code: String,
+  val result: CompletableDeferred<String> = CompletableDeferred(),
+) : ToolAction(name = ToolActionName.RUN_SANDBOX_PYTHON)
 
 /**
  * Emitted to request user permission before the agent controls the device through the accessibility

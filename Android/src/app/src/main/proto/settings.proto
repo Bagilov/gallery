@@ -107,6 +107,8 @@ message UserData {
   map<string, string> saf_trees = 5;
   // External API model providers configured by the user.
   repeated ApiProviderProto api_providers = 6;
+  // Id of the API provider currently used for agent inference; empty means local model.
+  string active_api_provider_id = 7;
 }
 
 // An external OpenAI-compatible API model provider.

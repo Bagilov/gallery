@@ -113,6 +113,10 @@ open class DefaultAgentRuntimeExecutor(
       enableConversationConstrainedDecoding = config.enableConversationConstrainedDecoding,
     )
 
+    if (config.model.instance == null) {
+      return
+    }
+
     llmSessionManager.resetSession(
       sessionId = effectiveSessionId,
       config = sessionConfig,

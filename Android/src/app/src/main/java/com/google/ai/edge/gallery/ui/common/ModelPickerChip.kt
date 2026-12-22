@@ -32,6 +32,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.outlined.Cloud
 import androidx.compose.material.icons.rounded.ArrowDropDown
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -60,6 +61,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.google.ai.edge.gallery.R
+import com.google.ai.edge.gallery.agent.api.ApiProviderConfig
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.Task
 import com.google.ai.edge.gallery.ui.common.modelitem.StatusIcon
@@ -73,6 +75,9 @@ fun ModelPickerChip(
   initialModel: Model,
   modelManagerViewModel: ModelManagerViewModel,
   onModelSelected: (prev: Model, cur: Model) -> Unit,
+  apiProviders: List<ApiProviderConfig> = emptyList(),
+  activeApiProviderId: String? = null,
+  onApiProviderSelected: (ApiProviderConfig) -> Unit = {},
 ) {
   var showModelPicker by remember { mutableStateOf(false) }
   var modelPickerModel by remember { mutableStateOf<Model?>(null) }
@@ -89,8 +94,16 @@ fun ModelPickerChip(
       verticalAlignment = Alignment.CenterVertically,
       horizontalArrangement = Arrangement.spacedBy(2.dp),
     ) {
-      val modelName = initialModel.displayName.ifEmpty { initialModel.name }
-      val cdChangeModel = stringResource(R.string.cd_change_model, modelName)
+      val activeProvider = apiProviders.find { it.id == activeApiProviderId }
+      val modelName =
+        activeProvider?.let { it.displayName.ifEmpty { it.model } }
+          ?: initialModel.displayName.ifEmpty { initialModel.name }
+      val cdChangeModel =
+        if (activeProvider != null) {
+          stringResource(R.string.cd_change_model_api, modelName)
+        } else {
+          stringResource(R.string.cd_change_model, modelName)
+        }
       Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(2.dp),
@@ -107,11 +120,19 @@ fun ModelPickerChip(
             .semantics { contentDescription = cdChangeModel },
       ) Inner@{
         Box(contentAlignment = Alignment.Center, modifier = Modifier.size(21.dp)) {
-          StatusIcon(
-            task = task,
-            model = initialModel,
-            downloadStatus = modelManagerUiState.modelDownloadStatus[initialModel.name],
-          )
+          if (activeProvider != null) {
+            Icon(
+              Icons.Outlined.Cloud,
+              contentDescription = null,
+              modifier = Modifier.size(18.dp),
+            )
+          } else {
+            StatusIcon(
+              task = task,
+              model = initialModel,
+              downloadStatus = modelManagerUiState.modelDownloadStatus[initialModel.name],
+            )
+          }
           this@Inner.AnimatedVisibility(
             visible = initStatus is Model.InitializationStatus.Initializing,
             enter = scaleIn() + fadeIn(),
@@ -155,6 +176,12 @@ fun ModelPickerChip(
           showModelPicker = false
           val prevSelectedModel = modelManagerUiState.selectedModel
           onModelSelected(prevSelectedModel, selectedModel)
+        },
+        apiProviders = apiProviders,
+        activeApiProviderId = activeApiProviderId,
+        onApiProviderSelected = { provider ->
+          showModelPicker = false
+          onApiProviderSelected(provider)
         },
       )
     }

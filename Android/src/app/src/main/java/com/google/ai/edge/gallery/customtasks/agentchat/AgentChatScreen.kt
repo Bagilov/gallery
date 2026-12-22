@@ -21,8 +21,10 @@ package com.google.ai.edge.gallery.customtasks.agentchat
 import android.content.Context
 import android.os.Bundle
 import android.util.Log
+import android.graphics.Bitmap
 import android.webkit.ConsoleMessage
 import android.webkit.JavascriptInterface
+import android.webkit.RenderProcessGoneDetail
 import android.webkit.WebView
 import android.webkit.WebViewClient
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -57,6 +59,7 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
@@ -94,13 +97,17 @@ import com.google.ai.edge.gallery.tools.AskDeviceControlPermissionAction
 import com.google.ai.edge.gallery.tools.AskMcpToolCallPermissionAction
 import com.google.ai.edge.gallery.tools.CallJsToolAction
 import com.google.ai.edge.gallery.tools.ChooseSaveDirectoryToolAction
+import com.google.ai.edge.gallery.tools.OpenAllFilesAccessToolAction
 import com.google.ai.edge.gallery.tools.PermissionResult
 import com.google.ai.edge.gallery.tools.PickFilesToolAction
 import com.google.ai.edge.gallery.tools.RequestPermissionToolAction
 import com.google.ai.edge.gallery.tools.SandboxJsToolAction
+import com.google.ai.edge.gallery.tools.SandboxPythonToolAction
 import com.google.ai.edge.gallery.tools.SkillProgressToolAction
+import com.google.ai.edge.gallery.intents.AccessSettings
 import com.google.ai.edge.gallery.intents.SafFileOperations
 import com.google.ai.edge.gallery.tools.openai.JavaScriptSandbox
+import com.google.ai.edge.gallery.tools.openai.PythonSandbox
 import com.google.ai.edge.gallery.ui.common.BaseGalleryWebViewClient
 import com.google.ai.edge.gallery.ui.common.GalleryWebView
 import com.google.ai.edge.gallery.ui.common.chat.ChatMessage
@@ -119,6 +126,7 @@ import com.google.ai.edge.gallery.ui.llmchat.LlmChatViewModel
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import java.lang.Exception
 import kotlin.coroutines.resume
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -176,7 +184,10 @@ fun AgentChatScreen(
   var pendingPickFilesAction by remember { mutableStateOf<PickFilesToolAction?>(null) }
   var pendingChooseDirAction by remember { mutableStateOf<ChooseSaveDirectoryToolAction?>(null) }
   var sandboxWebViewRef: WebView? by remember { mutableStateOf(null) }
+  var sandboxGeneration by remember { mutableStateOf(0) }
   val sandboxWebViewClient = remember { SandboxWebViewClient() }
+  var pythonWebViewRef: WebView? by remember { mutableStateOf(null) }
+  val pythonWebViewClient = remember { SandboxWebViewClient() }
 
   var currentPermissionAction by remember { mutableStateOf<RequestPermissionToolAction?>(null) }
   val permissionLauncher =
@@ -227,6 +238,11 @@ fun AgentChatScreen(
       }
     }
 
+  // Tool-driven "All files access" grant: opens the system settings page for this app. The agent
+  // does not await a result because Android restarts the app when the grant changes.
+  val allFilesAccessLauncher =
+    rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {}
+
   LaunchedEffect(task) { viewModel.loadSystemPrompt(task) }
   val uiSystemPrompt by viewModel.uiSystemPrompt.collectAsState()
 
@@ -272,6 +288,26 @@ fun AgentChatScreen(
   // prompt; it is re-armed only when a new `initialQuery` arrives.
   var pendingExternalPrompt by
     remember(initialQuery) { mutableStateOf(initialQuery?.takeIf { it.isNotEmpty() }) }
+
+  // A prompt typed by the user on the home screen (trusted, in-process) is sent automatically
+  // once the model is ready.
+  var pendingTrustedPrompt by remember { mutableStateOf(AgentPromptHandoff.consume()) }
+  var pendingSessionId by remember { mutableStateOf(AgentPromptHandoff.consumeSession()) }
+  LaunchedEffect(modelInitStatus, llmChatUiState.isResettingSession, pendingTrustedPrompt) {
+    val prompt = pendingTrustedPrompt
+    if (
+      prompt != null &&
+        modelInitStatus is Model.InitializationStatus.Initialized &&
+        !llmChatUiState.isResettingSession
+    ) {
+      pendingTrustedPrompt = null
+      sendMessageTrigger =
+        SendMessageTrigger(
+          model = selectedModel,
+          messages = listOf(ChatMessageText(content = prompt, side = ChatSide.USER)),
+        )
+    }
+  }
 
   LlmChatScreen(
     modelManagerViewModel = modelManagerViewModel,
@@ -347,6 +383,8 @@ fun AgentChatScreen(
     onMcpClicked = { showMcpManagerBottomSheet = true },
     onFilesClicked = { showFileManagerBottomSheet = true },
     onApiClicked = { showApiModelsBottomSheet = true },
+    initialSessionId = pendingSessionId,
+    onInitialSessionConsumed = { pendingSessionId = null },
     showImagePicker = true,
     showAudioPicker = true,
     getActiveSkills = {
@@ -510,6 +548,9 @@ fun AgentChatScreen(
               pendingChooseDirAction = action
               saveDirLauncher.launch(null)
             }
+            is OpenAllFilesAccessToolAction -> {
+              allFilesAccessLauncher.launch(AccessSettings.allFilesAccessIntent(context))
+            }
             is SandboxJsToolAction -> {
               launch {
                 try {
@@ -529,13 +570,63 @@ fun AgentChatScreen(
                     return@launch
                   }
                   val script = "window.__runSandbox(${JSONObject.quote(action.code)})"
+                  // A synchronous JS loop cannot be interrupted inside the renderer: when the
+                  // callback does not arrive in time, answer with a timeout and recreate the
+                  // sandbox WebView so the next call starts from a clean page.
+                  val watchdog =
+                    launch {
+                      delay(58_000L)
+                      if (!action.result.isCompleted) {
+                        sandboxGeneration += 1
+                        sandboxWebViewRef = null
+                        action.result.complete(
+                          "{\"error\":\"code execution timed out after 58s\"}"
+                        )
+                      }
+                    }
                   webView.evaluateJavascript(script) { raw ->
+                    watchdog.cancel()
                     if (raw == null || raw == "null") {
                       action.result.complete("{\"error\":\"sandbox function is not available\"}")
                     } else {
                       action.result.complete(raw)
                     }
                   }
+                } catch (e: CancellationException) {
+                  throw e
+                } catch (e: Exception) {
+                  action.result.completeExceptionally(e)
+                }
+              }
+            }
+            is SandboxPythonToolAction -> {
+              launch {
+                try {
+                  if (!pythonWebViewClient.isLoaded) {
+                    withTimeoutOrNull(10_000L) {
+                      suspendCancellableCoroutine<Unit> { continuation ->
+                        pythonWebViewClient.setPageLoadListener {
+                          pythonWebViewClient.setPageLoadListener(null)
+                          continuation.resume(Unit)
+                        }
+                      }
+                    }
+                  }
+                  val webView = pythonWebViewRef
+                  if (webView == null || !pythonWebViewClient.isLoaded) {
+                    action.result.complete("{\"error\":\"python runtime is not ready\"}")
+                    return@launch
+                  }
+                  val script = "window.__runPython(${JSONObject.quote(action.code)})"
+                  webView.evaluateJavascript(script) { raw ->
+                    if (raw == null || raw == "null") {
+                      action.result.complete("{\"error\":\"python function is not available\"}")
+                    } else {
+                      action.result.complete(raw)
+                    }
+                  }
+                } catch (e: CancellationException) {
+                  throw e
                 } catch (e: Exception) {
                   action.result.completeExceptionally(e)
                 }
@@ -583,12 +674,26 @@ fun AgentChatScreen(
 
       // Isolated code-interpreter runtime: no JavaScript bridge, no file access, separate from
       // the skill WebView above. Results are read via evaluateJavascript's value callback.
+      key(sandboxGeneration) {
+        GalleryWebView(
+          modifier = Modifier.size(1.dp),
+          initialUrl = JavaScriptSandbox.DATA_URL,
+          allowFileAccess = false,
+          customWebViewClient = sandboxWebViewClient,
+          onWebViewCreated = { webView -> sandboxWebViewRef = webView },
+        )
+      }
+
+      // Isolated built-in Python runtime (Skulpt). The page and its sibling Skulpt assets load
+      // from file:///android_asset, which stays accessible regardless of allowFileAccess, so file
+      // access is disabled. Skulpt exposes a `jseval` builtin to Python code; cross-origin
+      // file/http access remains blocked by the default WebView settings.
       GalleryWebView(
         modifier = Modifier.size(1.dp),
-        initialUrl = JavaScriptSandbox.DATA_URL,
+        initialUrl = PythonSandbox.ASSET_URL,
         allowFileAccess = false,
-        customWebViewClient = sandboxWebViewClient,
-        onWebViewCreated = { webView -> sandboxWebViewRef = webView },
+        customWebViewClient = pythonWebViewClient,
+        onWebViewCreated = { webView -> pythonWebViewRef = webView },
       )
     },
     allowEditingSystemPrompt = true,
@@ -804,7 +909,20 @@ fun AgentChatScreen(
   }
 
   if (showApiModelsBottomSheet) {
-    ApiModelsBottomSheet(onDismiss = { showApiModelsBottomSheet = false })
+    ApiModelsBottomSheet(
+      onDismiss = { showApiModelsBottomSheet = false },
+      onActivationChanged = { apiActiveNow ->
+        scope.launch(Dispatchers.Default) {
+          modelManagerViewModel.initializeModel(
+            context = context,
+            task = task,
+            model = selectedModel,
+            force = true,
+            forApi = apiActiveNow,
+          )
+        }
+      },
+    )
   }
 
   currentDeviceControlAction?.let { action ->
@@ -967,9 +1085,19 @@ class SandboxWebViewClient : WebViewClient() {
     onPageLoaded = listener
   }
 
+  override fun onPageStarted(view: WebView?, url: String?, favicon: Bitmap?) {
+    super.onPageStarted(view, url, favicon)
+    isLoaded = false
+  }
+
   override fun onPageFinished(view: WebView?, url: String?) {
     super.onPageFinished(view, url)
     isLoaded = true
     onPageLoaded?.invoke()
+  }
+
+  override fun onRenderProcessGone(view: WebView?, detail: RenderProcessGoneDetail?): Boolean {
+    isLoaded = false
+    return true
   }
 }

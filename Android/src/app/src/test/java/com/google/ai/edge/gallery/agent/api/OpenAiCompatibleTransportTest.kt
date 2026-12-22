@@ -17,7 +17,11 @@
 package com.google.ai.edge.gallery.agent.api
 
 import com.google.gson.JsonParser
+import java.io.IOException
+import java.net.SocketException
+import java.net.SocketTimeoutException
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -83,5 +87,60 @@ class OpenAiCompatibleTransportTest {
   @Test
   fun parseApiError_falls_back_to_http_code() {
     assertEquals("API HTTP 500", OpenAiCompatibleTransport.parseApiError("not json", 500))
+  }
+
+  @Test
+  fun shouldRetry_retries_connection_abort_before_any_content() {
+    assertTrue(
+      OpenAiCompatibleTransport.shouldRetry(
+        emitted = false,
+        attempt = 1,
+        error = SocketException("Software caused connection abort"),
+      )
+    )
+  }
+
+  @Test
+  fun shouldRetry_retries_read_timeout_before_any_content() {
+    assertTrue(
+      OpenAiCompatibleTransport.shouldRetry(
+        emitted = false,
+        attempt = 2,
+        error = SocketTimeoutException("Read timed out"),
+      )
+    )
+  }
+
+  @Test
+  fun shouldRetry_does_not_retry_after_content_emitted() {
+    assertFalse(
+      OpenAiCompatibleTransport.shouldRetry(
+        emitted = true,
+        attempt = 1,
+        error = SocketException("Software caused connection abort"),
+      )
+    )
+  }
+
+  @Test
+  fun shouldRetry_stops_at_max_attempts() {
+    assertFalse(
+      OpenAiCompatibleTransport.shouldRetry(
+        emitted = false,
+        attempt = 3,
+        error = IOException("connection reset"),
+      )
+    )
+  }
+
+  @Test
+  fun shouldRetry_does_not_retry_non_network_errors() {
+    assertFalse(
+      OpenAiCompatibleTransport.shouldRetry(
+        emitted = false,
+        attempt = 1,
+        error = IllegalStateException("bad json"),
+      )
+    )
   }
 }

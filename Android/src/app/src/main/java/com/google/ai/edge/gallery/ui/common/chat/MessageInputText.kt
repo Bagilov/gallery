@@ -67,6 +67,8 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.Send
 import androidx.compose.material.icons.outlined.Add
@@ -110,10 +112,17 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.isShiftPressed
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
@@ -203,6 +212,26 @@ fun MessageInputText(
   var pickedAudioClips by remember { mutableStateOf<List<AudioClip>>(listOf()) }
   var hasFrontCamera by remember { mutableStateOf(false) }
   val sensorObserver = remember { SensorObserver(context) }
+
+  // Shared send action used by the send button, the keyboard IME action, and the Enter key.
+  val canSend =
+    !inProgress &&
+      !isResettingSession &&
+      !isContextLimitReached &&
+      (curMessage.isNotEmpty() || pickedAudioClips.isNotEmpty())
+  val sendMessage: () -> Unit = {
+    if (canSend) {
+      onSendMessage(
+        createMessagesToSend(
+          pickedImages = pickedImages,
+          audioClips = pickedAudioClips,
+          text = curMessage.trim(),
+        )
+      )
+      pickedImages = listOf()
+      pickedAudioClips = listOf()
+    }
+  }
 
   val updatePickedImages: (List<Bitmap>) -> Unit = { bitmaps ->
     val isAiCore = modelManagerUiState.selectedModel.isAiCore
@@ -396,6 +425,8 @@ fun MessageInputText(
                   maxLines = 3,
                   onValueChange = onValueChanged,
                   enabled = !isResettingSession && !modelInitializing,
+                  keyboardOptions = KeyboardOptions(imeAction = ImeAction.Send),
+                  keyboardActions = KeyboardActions(onSend = { sendMessage() }),
                   colors =
                     TextFieldDefaults.colors(
                       unfocusedContainerColor = Color.Transparent,
@@ -406,7 +437,21 @@ fun MessageInputText(
                       disabledContainerColor = Color.Transparent,
                     ),
                   textStyle = bodyLargeNarrow,
-                  modifier = Modifier.weight(1f).semantics { contentDescription = cdPromptInput },
+                  modifier =
+                    Modifier.weight(1f)
+                      .semantics { contentDescription = cdPromptInput }
+                      .onPreviewKeyEvent { event ->
+                        if (
+                          event.type == KeyEventType.KeyDown &&
+                            event.key == Key.Enter &&
+                            !event.isShiftPressed
+                        ) {
+                          sendMessage()
+                          true
+                        } else {
+                          false
+                        }
+                      },
                   placeholder = { Text(stringResource(textFieldPlaceHolderRes)) },
                 )
                 Spacer(modifier = Modifier.width(4.dp))
@@ -419,6 +464,7 @@ fun MessageInputText(
                 horizontalArrangement = Arrangement.SpaceBetween,
               ) {
                 Row(
+                  modifier = Modifier.weight(1f).horizontalScroll(rememberScrollState()),
                   verticalAlignment = Alignment.CenterVertically,
                   horizontalArrangement = Arrangement.spacedBy(4.dp),
                 ) {
@@ -660,6 +706,17 @@ fun MessageInputText(
                     }
                   }
 
+                  // External API models.
+                  if (showApiPicker) {
+                    OutlinedButton(
+                      onClick = onApiClicked,
+                      enabled = !inProgress && !isResettingSession && !modelInitializing,
+                      contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
+                    ) {
+                      Text(stringResource(R.string.api_models))
+                    }
+                  }
+
                   // Skills.
                   if (showSkillsPicker) {
                     OutlinedButton(
@@ -730,16 +787,6 @@ fun MessageInputText(
                     }
                   }
 
-                  // External API models.
-                  if (showApiPicker) {
-                    OutlinedButton(
-                      onClick = onApiClicked,
-                      enabled = !inProgress && !isResettingSession && !modelInitializing,
-                      contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp),
-                    ) {
-                      Text(stringResource(R.string.api_models))
-                    }
-                  }
                 }
 
                 // Stop button.
@@ -763,23 +810,8 @@ fun MessageInputText(
                 // Send button.
                 else {
                   IconButton(
-                    enabled =
-                      !inProgress &&
-                        !isResettingSession &&
-                        !isContextLimitReached &&
-                        (curMessage.isNotEmpty() || pickedAudioClips.isNotEmpty()),
-                    onClick = {
-                      var message = curMessage.trim()
-                      onSendMessage(
-                        createMessagesToSend(
-                          pickedImages = pickedImages,
-                          audioClips = pickedAudioClips,
-                          text = message,
-                        )
-                      )
-                      pickedImages = listOf()
-                      pickedAudioClips = listOf()
-                    },
+                    enabled = canSend,
+                    onClick = sendMessage,
                     colors =
                       IconButtonDefaults.iconButtonColors(
                         containerColor = getTaskIconColor(task = task),

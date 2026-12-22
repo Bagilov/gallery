@@ -82,6 +82,8 @@ import com.google.ai.edge.gallery.ui.home.HomeScreen
 import com.google.ai.edge.gallery.ui.modelmanager.GlobalModelManager
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManager
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
+import com.google.ai.edge.gallery.ui.actions.ActionsScreen
+import com.google.ai.edge.gallery.ui.applets.AppletsScreen
 import com.google.ai.edge.gallery.ui.notifications.NotificationsScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -94,6 +96,8 @@ private const val ROUTE_BENCHMARK = "benchmark"
 private const val ROUTE_MODEL_MANAGER = "model_manager"
 private const val ARG_IMPORT_URL = "import_url"
 private const val ROUTE_NOTIFICATIONS = "notifications"
+private const val ROUTE_ACTIONS = "actions"
+private const val ROUTE_APPLETS = "applets"
 private const val ENTER_ANIMATION_DURATION_MS = 500
 private val ENTER_ANIMATION_EASING = EaseOutExpo
 private const val ENTER_ANIMATION_DELAY_MS = 100
@@ -148,6 +152,8 @@ fun GalleryNavHost(
   modifier: Modifier = Modifier,
   modelManagerViewModel: ModelManagerViewModel,
   tosViewModel: TosViewModel = hiltViewModel(),
+  deepLinkData: Uri? = null,
+  onDeepLinkConsumed: () -> Unit = {},
 ) {
   val lifecycleOwner = LocalLifecycleOwner.current
   var showModelManager by remember { mutableStateOf(false) }
@@ -202,6 +208,11 @@ fun GalleryNavHost(
         },
         onModelsClicked = { navController.navigate(ROUTE_MODEL_MANAGER) },
         onNotificationsClicked = { navController.navigate(ROUTE_NOTIFICATIONS) },
+        onActionsClicked = { navController.navigate(ROUTE_ACTIONS) },
+        onAppletsClicked = { navController.navigate(ROUTE_APPLETS) },
+        onOpenModelChat = { task, model ->
+          navController.navigate("$ROUTE_MODEL/${task.id}/${model.name}")
+        },
         modifier = modifier,
       )
     }
@@ -401,6 +412,24 @@ fun GalleryNavHost(
       NotificationsScreen(navigateUp = { navController.navigateUp() })
     }
 
+    // Activity log page.
+    composable(
+      route = ROUTE_ACTIONS,
+      enterTransition = { slideUpEnter() },
+      exitTransition = { slideDownExit() },
+    ) {
+      ActionsScreen(navigateUp = { navController.navigateUp() })
+    }
+
+    // Installed applets page.
+    composable(
+      route = ROUTE_APPLETS,
+      enterTransition = { slideUpEnter() },
+      exitTransition = { slideDownExit() },
+    ) {
+      AppletsScreen(navigateUp = { navController.navigateUp() })
+    }
+
     // Benchmark creation page.
     composable(
       route = "$ROUTE_BENCHMARK/{modelName}",
@@ -423,12 +452,11 @@ fun GalleryNavHost(
     }
   }
 
-  // Handle incoming intents for deep links
-  val intent = androidx.activity.compose.LocalActivity.current?.intent
-  val data = intent?.data
+  // Handle incoming deep links (state-backed so onNewIntent while running is not lost).
+  val data = deepLinkData
   // Wait until the model manager has been initialized and the tasks are available.
   if (data != null && modelManagerUiState.tasks.isNotEmpty()) {
-    intent.data = null
+    onDeepLinkConsumed()
     val uriStr = data.toString()
     Log.d(TAG, "navigation link clicked: $data")
     // 1. Precise model deep links: com.google.ai.edge.gallery://model/<taskId>/<modelName>

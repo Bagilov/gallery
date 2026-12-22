@@ -134,6 +134,7 @@ fun ChatPanel(
   viewModel: ChatViewModel,
   innerPadding: PaddingValues,
   modifier: Modifier = Modifier,
+  apiActive: Boolean = false,
   skillCount: Int = 0,
   mcpCount: Int = 0,
   onSendMessage: (Model, List<ChatMessage>) -> Unit,
@@ -606,7 +607,8 @@ fun ChatPanel(
         }
         // Loading screen when model is initialized for that first time.
         val isFirstInitializing =
-          modelInitStatus is Model.InitializationStatus.Initializing &&
+          !apiActive &&
+            modelInitStatus is Model.InitializationStatus.Initializing &&
             modelManagerViewModel.isFirstInitialization(selectedModel)
         Column(
           horizontalAlignment = Alignment.CenterHorizontally,
@@ -739,7 +741,7 @@ fun ChatPanel(
         audioClipMessageCount = audioClipMesssageCountToLastconfigChange,
         skillCount = skillCount,
         mcpCount = mcpCount,
-        modelInitializing = modelInitStatus is Model.InitializationStatus.Initializing,
+        modelInitializing = !apiActive && modelInitStatus is Model.InitializationStatus.Initializing,
         textFieldPlaceHolderRes = task.textInputPlaceHolderRes,
         onValueChanged = { curMessage = it },
         onSendMessage = {

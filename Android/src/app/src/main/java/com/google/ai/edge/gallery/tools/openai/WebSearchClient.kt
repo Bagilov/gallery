@@ -59,6 +59,19 @@ object WebSearchClient {
     }
   }
 
+  /** Serialized results larger than this are capped so one search cannot fill the model context. */
+  const val MAX_RESULT_CHARS: Int = 6_000
+
+  /**
+   * Caps [json] to [maxChars]. When the cut lands between result objects the prefix is closed as a
+   * valid JSON array; otherwise the raw prefix is returned so the model still sees the lead text.
+   */
+  internal fun capResultJson(json: String, maxChars: Int = MAX_RESULT_CHARS): String {
+    if (json.length <= maxChars) return json
+    val cut = json.lastIndexOf("},", maxChars)
+    return if (cut > 0) json.substring(0, cut + 1) + "]" else json.take(maxChars)
+  }
+
   /** Serializes [results] to a JSON string for the model. */
   fun toJson(results: List<WebSearchResult>): String {
     val array = com.google.gson.JsonArray()

@@ -104,6 +104,8 @@ fun ModelItem(
   tosViewModel: TosViewModel? = null,
   showProgressIndicator: Boolean = true,
   canShowTryIt: Boolean = true,
+  /** When true, "Try it" is shown even without a local download (agent API mode). */
+  bypassDownload: Boolean = false,
   extraContent: (@Composable () -> Unit)? = null,
 ) {
   val modelManagerUiState by modelManagerViewModel.uiState.collectAsState()
@@ -247,6 +249,7 @@ fun ModelItem(
               tosViewModel = tosViewModel,
               isUpdatable = downloadStatus?.isUpdatable == true,
               canShowTryIt = canShowTryIt,
+              bypassDownload = bypassDownload,
             )
           }
         }
@@ -343,6 +346,7 @@ fun ModelItem(
                       downloadButtonBackgroundColor =
                         MaterialTheme.colorScheme.surfaceContainerHigh,
                       isUpdatable = targetVariantDownloadStatus?.isUpdatable == true,
+                      bypassDownload = bypassDownload,
                     )
                   }
 

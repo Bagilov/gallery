@@ -19,12 +19,17 @@ package com.google.ai.edge.gallery.agent.api
 import com.google.ai.edge.gallery.agent.AgentEvent
 import com.google.ai.edge.gallery.agent.AgentExecutionContext
 import com.google.ai.edge.gallery.agent.AgentRequest
+import com.google.ai.edge.gallery.agent.AgentRuntimeConfig
+import com.google.ai.edge.gallery.data.EMPTY_MODEL
 import com.google.ai.edge.gallery.tools.RuntimeToolsProvider
+import com.google.ai.edge.litertlm.Message
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -152,5 +157,68 @@ class ApiAgentRuntimeExecutorTest {
     val response = executor.execute(AgentExecutionContext(), AgentRequest(query = "q"))
     assertTrue(response.isSuccessful)
     assertEquals("done: HI", response.output)
+  }
+
+  @Test
+  fun executeStream_still_runs_after_cleanUp() = runBlocking {
+    val executor =
+      ApiAgentRuntimeExecutor(
+        toolsProvider = RuntimeToolsProvider(listOf(TestToolSet())),
+        registry = registryWithActiveProvider(),
+        transportFactory = { ScriptedTransport() },
+      )
+    executor.executeStream(AgentExecutionContext(), AgentRequest(query = "q")).toList()
+    executor.cleanUp {}
+    val events =
+      withTimeout(5_000) {
+        executor.executeStream(AgentExecutionContext(), AgentRequest(query = "q")).toList()
+      }
+    assertTrue(events.any { it is AgentEvent.LoopTerminated })
+  }
+
+  @Test
+  fun resetSession_seeds_restored_history_into_next_request() = runBlocking {
+    val transport = ScriptedTransport()
+    val executor =
+      ApiAgentRuntimeExecutor(
+        toolsProvider = RuntimeToolsProvider(listOf(TestToolSet())),
+        registry = registryWithActiveProvider(),
+        transportFactory = { transport },
+      )
+    executor.resetSession(
+      AgentRuntimeConfig(
+        model = EMPTY_MODEL,
+        taskId = "t",
+        initialMessages = listOf(Message.user("prior question"), Message.model("prior answer")),
+      )
+    )
+    executor.executeStream(AgentExecutionContext(), AgentRequest(query = "follow up")).toList()
+    val sent = transport.received[0]
+    assertTrue(sent.any { it is ApiMessage.User && it.text == "prior question" })
+    assertTrue(sent.any { it is ApiMessage.Assistant && it.text == "prior answer" })
+    assertTrue(sent.any { it is ApiMessage.User && it.text == "follow up" })
+  }
+
+  @Test
+  fun cleanUp_clears_restored_history() = runBlocking {
+    val transport = ScriptedTransport()
+    val executor =
+      ApiAgentRuntimeExecutor(
+        toolsProvider = RuntimeToolsProvider(listOf(TestToolSet())),
+        registry = registryWithActiveProvider(),
+        transportFactory = { transport },
+      )
+    executor.resetSession(
+      AgentRuntimeConfig(
+        model = EMPTY_MODEL,
+        taskId = "t",
+        initialMessages = listOf(Message.user("prior question")),
+      )
+    )
+    executor.cleanUp {}
+    executor.executeStream(AgentExecutionContext(), AgentRequest(query = "fresh")).toList()
+    val sent = transport.received[0]
+    assertFalse(sent.any { it is ApiMessage.User && it.text == "prior question" })
+    assertTrue(sent.any { it is ApiMessage.User && it.text == "fresh" })
   }
 }

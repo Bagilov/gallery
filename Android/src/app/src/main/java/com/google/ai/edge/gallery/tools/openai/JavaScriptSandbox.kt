@@ -22,19 +22,21 @@ import android.net.Uri
  * The hidden-WebView page used by the `code_interpreter` tool. It runs in a dedicated WebView with
  * no JavaScript bridge and no file access, separate from the WebView that runs JS skills.
  *
- * The page exposes `window.__runSandbox(code)`, which evaluates the code as an async function and
- * returns a plain object `{result}` or `{error}`; the host reads it through `evaluateJavascript`'s
- * value callback, so no `@JavascriptInterface` is exposed to the executed code.
+ * The page exposes `window.__runSandbox(code)`, which evaluates the code synchronously and returns
+ * a plain object `{result}` or `{error}`; the host reads it through `evaluateJavascript`'s value
+ * callback, so no `@JavascriptInterface` is exposed to the executed code. Execution must be
+ * synchronous: `evaluateJavascript` does not await a Promise, so an async function would serialize
+ * as `{}` and silently lose the result (matching the synchronous Python runtime).
  */
 object JavaScriptSandbox {
   private const val HTML =
     "<!DOCTYPE html><html><body><script>" +
-      "window.__runSandbox = async (code) => {" +
+      "window.__runSandbox = (code) => {" +
       "const logs = [];" +
       "const orig = console.log;" +
       "console.log = (...a) => { logs.push(a.map(x => (x !== null && typeof x === 'object') ? JSON.stringify(x) : String(x)).join(' ')); };" +
       "try {" +
-      "const value = await eval('(async () => {\\n' + code + '\\n})()');" +
+      "const value = eval('(function () {\\n' + code + '\\n})()');" +
       "let rendered;" +
       "if (value === undefined) { rendered = ''; }" +
       "else if (typeof value === 'object') { try { rendered = JSON.stringify(value); } catch (e) { rendered = String(value); } }" +

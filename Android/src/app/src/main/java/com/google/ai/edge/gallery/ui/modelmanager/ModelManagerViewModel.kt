@@ -744,6 +744,7 @@ constructor(
     task: Task,
     model: Model,
     force: Boolean = false,
+    forApi: Boolean = false,
     onDone: () -> Unit = {},
     onError: (String) -> Unit = {},
   ) {
@@ -762,15 +763,26 @@ constructor(
         return@launch
       }
 
-      // Clean up.
-      cleanupModel(context = context, task = task, model = model)
+      // Clean up and mark the local model only when it is actually being initialized. In API
+      // mode the agent executor is reconfigured for the active provider; the local LiteRT
+      // instance is neither cleaned up nor touched, so a long local session cannot leak its
+      // state errors into the chat when switching to an API provider.
+      if (!forApi) {
+        cleanupModel(context = context, task = task, model = model)
 
-      // Start initialization.
-      Log.d(TAG, "Initializing model '${model.name}'...")
-      model.markInitializationStarted()
+        // Start initialization.
+        Log.d(TAG, "Initializing model '${model.name}'...")
+        model.markInitializationStarted()
+      }
 
       val onDoneFn: (error: String) -> Unit = { error ->
-        if (model.instance != null) {
+        if (forApi) {
+          if (error.isNotEmpty()) {
+            onError(error)
+          } else {
+            onDone()
+          }
+        } else if (model.instance != null) {
           Log.d(TAG, "Model '${model.name}' initialized successfully")
           val backend = getModelCurrentAccelerator(model)
           initializedBackends.getOrPut(model.name) { ConcurrentHashMap.newKeySet() }.add(backend)
@@ -796,15 +808,26 @@ constructor(
 
       // Call the model initialization function.
       val systemPrompt = SystemPromptHelper.getEffectiveSystemPrompt(systemPromptRepository, task)
-      withContext(Dispatchers.IO) {
-        getCustomTaskByTaskId(id = task.id)
-          ?.initializeModelFn(
-            context = context,
-            coroutineScope = viewModelScope,
-            model = model,
-            systemInstruction = Contents.of(systemPrompt),
-            onDone = onDoneFn,
-          )
+      try {
+        withContext(Dispatchers.IO) {
+          getCustomTaskByTaskId(id = task.id)
+            ?.initializeModelFn(
+              context = context,
+              coroutineScope = viewModelScope,
+              model = model,
+              systemInstruction = Contents.of(systemPrompt),
+              onDone = onDoneFn,
+            )
+        }
+      } catch (e: CancellationException) {
+        throw e
+      } catch (e: Exception) {
+        Log.e(TAG, "Model '${model.name}' initialization threw an exception", e)
+        if (model.initStatusFlow.value !is Model.InitializationStatus.Failed) {
+          val message = e.message ?: "Model initialization failed"
+          model.markInitializationFailed(message)
+          onError(message)
+        }
       }
     }
   }

@@ -177,4 +177,18 @@ class SandboxShellTest {
     assertFalse(regex.matches("notes.md"))
     assertTrue(SandboxShell.globToRegex("file?.dat").matches("file1.dat"))
   }
+
+  @Test
+  fun redirect_caps_written_output() {
+    val big = "x".repeat(250_000)
+    shell.execute("echo $big > big.txt")
+    val written = File(root, "big.txt").length()
+    assertTrue("written file must be capped, got $written", written <= 100_000)
+  }
+
+  @Test
+  fun quoted_absolute_path_with_leading_space_resolves_from_root() {
+    assertEquals("", shell.execute("echo hi > /note.txt"))
+    assertEquals("hi\n", shell.execute("cat ' /note.txt'"))
+  }
 }

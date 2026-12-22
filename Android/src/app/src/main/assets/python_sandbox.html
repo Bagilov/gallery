@@ -1,0 +1,40 @@
+<!DOCTYPE html>
+<!--
+  Isolated Python runtime for self-improvement, backed by Skulpt (Python 3 in JavaScript).
+  Loaded from file:///android_asset/python_sandbox.html; the sibling Skulpt assets resolve via
+  android_asset regardless of the WebView file-access setting. Exposes window.__runPython(code),
+  which runs the code synchronously and returns a plain object {result} (captured stdout) or
+  {error}. Skulpt exposes a `jseval` builtin to the code; cross-origin file/http access is blocked
+  by the default WebView settings.
+-->
+<html>
+  <body>
+    <script src="python/skulpt.min.js"></script>
+    <script src="python/skulpt-stdlib.js"></script>
+    <script>
+      window.__runPython = (code) => {
+        let out = "";
+        try {
+          Sk.configure({
+            output: (t) => { out += t; },
+            read: (x) => {
+              if (Sk.builtinFiles === undefined || Sk.builtinFiles["files"][x] === undefined) {
+                throw "File not found: '" + x + "'";
+              }
+              return Sk.builtinFiles["files"][x];
+            },
+            __future__: Sk.python3,
+            execLimit: 30000,
+          });
+          const mod = Sk.importMainWithBody("<stdin>", false, code, true);
+          if (mod && mod.$isSuspension) {
+            return { error: "python execution suspended (unsupported in the built-in runtime)" };
+          }
+          return { result: out };
+        } catch (e) {
+          return { error: String(e && e.toString ? e.toString() : e) };
+        }
+      };
+    </script>
+  </body>
+</html>

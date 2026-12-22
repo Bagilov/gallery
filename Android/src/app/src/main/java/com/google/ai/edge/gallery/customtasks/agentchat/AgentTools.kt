@@ -17,10 +17,13 @@
 package com.google.ai.edge.gallery.customtasks.agentchat
 
 import android.content.Context
+import com.google.ai.edge.gallery.agent.api.ApiProviderRegistry
+import com.google.ai.edge.gallery.agent.subagent.LocalSubagentRunner
 import com.google.ai.edge.gallery.data.DataStoreRepository
 import com.google.ai.edge.gallery.skills.SkillsProvider
 import com.google.ai.edge.gallery.tools.CallJsSkillResultImage
 import com.google.ai.edge.gallery.tools.CallJsSkillResultWebview
+import com.google.ai.edge.gallery.tools.DelegateToLocalModelTool
 import com.google.ai.edge.gallery.tools.LoadSkillTool
 import com.google.ai.edge.gallery.tools.RunIntentTool
 import com.google.ai.edge.gallery.tools.RunJsTool
@@ -29,6 +32,7 @@ import com.google.ai.edge.gallery.tools.ToolAction
 import com.google.ai.edge.gallery.tools.ToolDefinition
 import com.google.ai.edge.gallery.tools.ToolsProvider
 import com.google.ai.edge.gallery.tools.openai.OpenAiAgentsToolSet
+import com.google.ai.edge.gallery.tools.openai.SelfImproveTool
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.channels.ReceiveChannel
@@ -93,9 +97,28 @@ open class AgentToolsImpl : AgentTools {
     )
   }
 
+  val selfImproveTool by lazy { SelfImproveTool(context = context) }
+
+  var subagentRunner: LocalSubagentRunner? = null
+  var apiProviderRegistry: ApiProviderRegistry? = null
+
+  val delegateToLocalModelTool by lazy { DelegateToLocalModelTool(subagentRunner!!) }
+
   override fun getAvailableTools(): List<ToolDefinition> {
-    return listOf(loadSkillTool, runMcpTool, runJsTool, runIntentTool, openAiAgentsToolSet) +
-      activeTools
+    val subagentTools =
+      if (subagentRunner != null && apiProviderRegistry?.activeProvider != null) {
+        listOf(delegateToLocalModelTool)
+      } else {
+        emptyList()
+      }
+    return listOf(
+      loadSkillTool,
+      runMcpTool,
+      runJsTool,
+      runIntentTool,
+      openAiAgentsToolSet,
+      selfImproveTool,
+    ) + subagentTools + activeTools
   }
 
   override fun registerTool(tool: ToolDefinition) {

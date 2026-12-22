@@ -14,6 +14,8 @@
  * limitations under the License.
  */
 
+// Size exception (>300 lines): shared chat surface wiring the app bar, message list, composer and
+// model/API selection for every task; splitting it would fragment a single cohesive composable.
 package com.google.ai.edge.gallery.ui.common.chat
 
 // import com.google.ai.edge.gallery.ui.preview.PreviewChatModel
@@ -80,6 +82,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import com.google.ai.edge.gallery.GalleryEvent
 import com.google.ai.edge.gallery.R
+import com.google.ai.edge.gallery.agent.api.ApiProviderRegistryEntryPoint
 import com.google.ai.edge.gallery.data.BuiltInTaskId
 import com.google.ai.edge.gallery.data.Config
 import com.google.ai.edge.gallery.data.ConfigKeys
@@ -93,6 +96,7 @@ import com.google.ai.edge.gallery.ui.common.copyBitmapToClipboard
 import com.google.ai.edge.gallery.ui.common.saveBitmapToMediaStore
 import com.google.ai.edge.gallery.ui.common.shareBitmap
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
+import dagger.hilt.android.EntryPointAccessors
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -140,6 +144,10 @@ fun ChatView(
   curSystemPrompt: String = "",
   onSystemPromptChanged: (String) -> Unit = {},
   sendMessageTrigger: SendMessageTrigger? = null,
+  /** Session to restore once the screen opens (from the Home recent chats list). */
+  initialSessionId: String? = null,
+  /** Called after [initialSessionId] has been handled so the caller can clear it. */
+  onInitialSessionConsumed: () -> Unit = {},
 ) {
   val uiState by viewModel.uiState.collectAsState()
   val modelManagerUiState by modelManagerViewModel.uiState.collectAsState()
@@ -157,7 +165,31 @@ fun ChatView(
   val historySessions =
     remember(allHistorySessions, task.id) { allHistorySessions.filter { it.taskId == task.id } }
 
+
   val context = LocalContext.current
+
+  // External API providers for the agent task: selectable in the model picker alongside local
+  // models. Activating one re-routes the agent executor, which is chosen at initialize time.
+  val apiRegistry =
+    remember {
+      EntryPointAccessors.fromApplication(
+        context.applicationContext,
+        ApiProviderRegistryEntryPoint::class.java,
+      ).apiProviderRegistry()
+    }
+  val apiProviders by apiRegistry.providers.collectAsState()
+  val activeApiProviderId by apiRegistry.activeProviderId.collectAsState()
+  val apiActive = activeApiProviderId != null
+
+  val initStatus by selectedModel.initStatusFlow.collectAsState()
+  LaunchedEffect(initialSessionId, historySessions, initStatus, apiActive) {
+    val sessionId = initialSessionId ?: return@LaunchedEffect
+    if (initStatus !is Model.InitializationStatus.Initialized && !apiActive) return@LaunchedEffect
+    val session = historySessions.firstOrNull { it.sessionId == sessionId } ?: return@LaunchedEffect
+    onInitialSessionConsumed()
+    onRestoreSessionClicked(session)
+  }
+  LaunchedEffect(Unit) { apiRegistry.refresh() }
 
   val currentMessages = uiState.messagesByModel[selectedModel.name] ?: emptyList()
   LaunchedEffect(uiState.inProgress, uiState.isResettingSession) {
@@ -165,7 +197,7 @@ fun ChatView(
       viewModel.saveSession(
         sessionId = viewModel.currentSessionId,
         messages = currentMessages,
-        originalModel = selectedModel.name,
+        originalModel = activeApiProviderId?.let { "api:$it" } ?: selectedModel.name,
         taskId = task.id,
         context = context,
       )
@@ -188,9 +220,9 @@ fun ChatView(
 
   // Initialize model when model/download state changes.
   val curDownloadStatus = modelManagerUiState.modelDownloadStatus[selectedModel.name]
-  LaunchedEffect(curDownloadStatus, selectedModel.name) {
+  LaunchedEffect(curDownloadStatus, selectedModel.name, apiActive) {
     if (!navigatingUp) {
-      if (curDownloadStatus?.status == ModelDownloadStatusType.SUCCEEDED) {
+      if (curDownloadStatus?.status == ModelDownloadStatusType.SUCCEEDED || apiActive) {
         Log.d(TAG, "Initializing model '${selectedModel.name}' from ChatView launched effect")
         modelManagerViewModel.initializeModel(context, task = task, model = selectedModel)
       }
@@ -318,6 +350,10 @@ fun ChatView(
               },
               onBackClicked = { handleNavigateUp() },
               onModelSelected = { prevModel, curModel ->
+                val wasApiActive = apiRegistry.activeProvider != null
+                if (wasApiActive) {
+                  apiRegistry.activate(null)
+                }
                 if (prevModel.name != curModel.name) {
                   modelManagerViewModel.cleanupModel(
                     context = context,
@@ -326,6 +362,27 @@ fun ChatView(
                   )
                 }
                 modelManagerViewModel.selectModel(model = curModel)
+                if (wasApiActive) {
+                  modelManagerViewModel.initializeModel(
+                    context = context,
+                    task = task,
+                    model = curModel,
+                    force = true,
+                  )
+                }
+              },
+              apiProviders =
+                if (task.id == BuiltInTaskId.LLM_AGENT_CHAT) apiProviders else emptyList(),
+              activeApiProviderId = activeApiProviderId,
+              onApiProviderSelected = { provider ->
+                apiRegistry.activate(provider.id)
+                modelManagerViewModel.initializeModel(
+                  context = context,
+                  task = task,
+                  model = selectedModel,
+                  force = true,
+                  forApi = true,
+                )
               },
               allowEditingSystemPrompt = allowEditingSystemPrompt,
               curSystemPrompt = curSystemPrompt,
@@ -358,7 +415,8 @@ fun ChatView(
               modifier = Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)
             ) {
               AnimatedContent(
-                targetState = curModelDownloadStatus?.status == ModelDownloadStatusType.SUCCEEDED
+                targetState =
+                  apiActive || curModelDownloadStatus?.status == ModelDownloadStatusType.SUCCEEDED
               ) { targetState ->
                 when (targetState) {
                   // Main UI when model is downloaded.
@@ -369,6 +427,7 @@ fun ChatView(
                       selectedModel = selectedModel,
                       viewModel = viewModel,
                       innerPadding = innerPadding,
+                      apiActive = apiActive,
                       skillCount = skillCount,
                       mcpCount = mcpCount,
                       navigateUp = navigateUp,

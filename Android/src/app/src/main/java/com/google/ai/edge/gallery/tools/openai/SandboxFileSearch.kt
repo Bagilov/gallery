@@ -19,6 +19,7 @@ package com.google.ai.edge.gallery.tools.openai
 import android.content.Context
 import com.google.ai.edge.gallery.data.DataStoreRepository
 import com.google.ai.edge.gallery.intents.FileSystemHandler
+import com.google.ai.edge.gallery.intents.FilePathRouting
 import com.google.ai.edge.gallery.intents.SafFileOperations
 import com.google.ai.edge.gallery.intents.SharedStorage
 import com.google.ai.edge.gallery.intents.resolveWithinRoot
@@ -49,7 +50,8 @@ object SandboxFileSearch {
    * Searches across every reachable root: the sandbox, all user-granted SAF directories (hits
    * prefixed `tree:<name>/`) and, when all files access is granted, the shared device storage
    * (hits prefixed `device:`). [scope] narrows the search: empty = everywhere, `device` = shared
-   * storage, a granted directory name = that tree, anything else = a sandbox subpath.
+   * storage, a granted directory name = that tree, an absolute device path (`/sdcard/Download`) =
+   * that device folder, anything else = a sandbox subpath.
    */
   fun searchDevice(
     context: Context,
@@ -63,6 +65,13 @@ object SandboxFileSearch {
     val trimmedScope = scope.trim()
     val trees =
       dataStoreRepository?.let { SafFileOperations.grantedTrees(context, it) } ?: emptyList()
+    val deviceSubPath = FilePathRouting.deviceRelativePath(SharedStorage.root(), trimmedScope)
+    if (deviceSubPath != null) {
+      if (!SharedStorage.isGranted()) return emptyList()
+      return searchInRoot(SharedStorage.root(), query, deviceSubPath, limit).map {
+        it.copy(path = "device:${it.path}")
+      }
+    }
     if (trimmedScope == SharedStorage.DEVICE_DIRECTORY) {
       if (!SharedStorage.isGranted()) return emptyList()
       return searchInRoot(SharedStorage.root(), query, "", limit).map {

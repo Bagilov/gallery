@@ -20,6 +20,7 @@
     xmlns:tools="http://schemas.android.com/tools">
 
     <uses-permission android:name="android.permission.READ_MEDIA_IMAGES" />
+    <uses-permission android:name="tech.bagilov.applet.permission.API" />
     <uses-permission android:name="android.permission.READ_MEDIA_VIDEO" />
     <uses-permission android:name="android.permission.READ_MEDIA_VISUAL_USER_SELECTED" />
     <uses-permission android:name="android.permission.ACCESS_MEDIA_LOCATION" />
@@ -36,9 +37,20 @@
     <uses-permission android:name="android.permission.INTERNET" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.RECORD_AUDIO" />
+    <!-- Lets the agent set the media volume (set_volume intent). Normal permission, auto-granted. -->
+    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />
     <uses-permission android:name="android.permission.WAKE_LOCK"/>
     <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <uses-permission android:name="com.google.android.apps.aicore.service.BIND_SERVICE" />
+    <!-- Lets the agent run Python test harnesses in Termux (self-improvement). Granted explicitly
+         by the user under App Info > Additional permissions; Termux must also set
+         allow-external-apps=true in ~/.termux/termux.properties. -->
+    <uses-permission android:name="com.termux.permission.RUN_COMMAND" />
+    <!-- Lets the agent list every installed app (list_apps tool). Without it, Android 11+ package
+         visibility hides most apps. Sideloaded fork; this broad permission is not Play-Store-safe. -->
+    <uses-permission
+        android:name="android.permission.QUERY_ALL_PACKAGES"
+        tools:ignore="QueryAllPackagesPermission" />
 
     <!-- Additional permission required for push notification handling -->
     <!-- Required for resurfacing notifications after boot -->
@@ -57,13 +69,18 @@
         android:required="false" />
     <uses-feature android:name="android.hardware.npu" android:required="false" />
 
+    <!-- Package visibility (targetSdk >= 30) so the RUN_COMMAND intent can resolve Termux. -->
+    <queries>
+        <package android:name="com.termux" />
+    </queries>
+
     <application
         android:name="${applicationName}"
         android:allowBackup="true"
         android:dataExtractionRules="@xml/data_extraction_rules"
         android:fullBackupContent="@xml/backup_rules"
         android:icon="${appIcon}"
-        android:label="Edge Gallery"
+        android:label="@string/app_name"
         android:roundIcon="${appIcon}"
         android:supportsRtl="true"
         android:theme="@style/Theme.Gallery"
@@ -98,6 +115,20 @@
                 <category android:name="android.intent.category.BROWSABLE" />
 
                 <data android:scheme="com.google.ai.edge.gallery" />
+            </intent-filter>
+
+            <!-- Share text/links into the agent chat ("Ask AI about this"). -->
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+
+            <!-- "Ask AI" action on selected text in other apps. -->
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
             </intent-filter>
         </activity>
 
@@ -149,6 +180,11 @@
                 <action android:name="com.google.firebase.MESSAGING_EVENT" />
             </intent-filter>
         </service>
+
+        <!-- Receives Termux RUN_COMMAND results for Python self-improvement harnesses. -->
+        <service
+            android:name=".tools.openai.TermuxResultService"
+            android:exported="false" />
 
         <!-- Agent device control (computer_use). Enabled explicitly by the user in
              system accessibility settings. -->

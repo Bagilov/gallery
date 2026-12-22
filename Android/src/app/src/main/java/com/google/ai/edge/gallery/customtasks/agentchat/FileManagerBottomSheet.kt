@@ -16,9 +16,6 @@
 
 package com.google.ai.edge.gallery.customtasks.agentchat
 
-import android.content.Intent
-import android.net.Uri
-import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
@@ -65,6 +62,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.DataStoreRepository
+import com.google.ai.edge.gallery.intents.AccessSettings
 import com.google.ai.edge.gallery.intents.FileEntryDto
 import com.google.ai.edge.gallery.intents.FileSystemHandler
 import com.google.ai.edge.gallery.intents.SafFileOperations
@@ -234,15 +232,7 @@ fun FileManagerBottomSheet(
             deviceMode = true
             devicePath = ""
           } else {
-            val intent =
-              Intent(
-                Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION,
-                Uri.parse("package:${context.packageName}"),
-              )
-            runCatching { allFilesLauncher.launch(intent) }
-              .onFailure {
-                allFilesLauncher.launch(Intent(Settings.ACTION_MANAGE_ALL_FILES_ACCESS_PERMISSION))
-              }
+            allFilesLauncher.launch(AccessSettings.allFilesAccessIntent(context))
           }
         }) {
           Icon(Icons.Outlined.Storage, contentDescription = null, modifier = Modifier.size(18.dp))

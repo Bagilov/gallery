@@ -27,6 +27,13 @@ import com.google.ai.edge.gallery.ui.navigation.GalleryNavHost
 fun GalleryApp(
   navController: NavHostController = rememberNavController(),
   modelManagerViewModel: ModelManagerViewModel,
+  deepLinkData: android.net.Uri? = null,
+  onDeepLinkConsumed: () -> Unit = {},
 ) {
-  GalleryNavHost(navController = navController, modelManagerViewModel = modelManagerViewModel)
+  GalleryNavHost(
+    navController = navController,
+    modelManagerViewModel = modelManagerViewModel,
+    deepLinkData = deepLinkData,
+    onDeepLinkConsumed = onDeepLinkConsumed,
+  )
 }

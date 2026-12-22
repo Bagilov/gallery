@@ -31,6 +31,9 @@ pluginManagement {
       if (requested.id.id == "com.google.android.gms.oss-licenses-plugin") {
         useModule("com.google.android.gms:oss-licenses-plugin:0.11.0")
       }
+      if (requested.id.id == "io.objectbox") {
+        useModule("io.objectbox:objectbox-gradle-plugin:${requested.version}")
+      }
     }
   }
 }

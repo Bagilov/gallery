@@ -28,6 +28,81 @@ import kotlinx.coroutines.runBlocking
 
 private const val TAG = "AGRunIntentTool"
 
+internal const val RUN_INTENT_TOOL_DESCRIPTION =
+  "Run an Android intent. It is used to interact with the app to perform certain actions."
+
+internal const val RUN_INTENT_INTENT_PARAM_DESCRIPTION =
+  "The intent to run. File intents: read_file, write_file, list_files, search_files, " +
+    "find_duplicates, delete_file, " +
+    "mkdir, move_file, move_files, organize_files, pick_file, import_device_file, export_file, " +
+    "choose_save_directory, list_save_directories, storage_status, request_all_files_access. " +
+    "Other intents: " +
+    "send_email, send_sms, create_calendar_event, read_calendar_events, " +
+    "get_current_date_and_time, schedule_notification, recent_actions, " +
+    "list_scheduled_notifications, cancel_scheduled_notification, list_skills, save_skill, " +
+    "rollback_skill, improvement_status, commit_improvement, rollback_improvement. " +
+    "App control intents (open other apps via deep links, no accessibility needed): " +
+    "navigate_to, open_app, dial_phone, open_url, search_web, play_media, set_volume. " +
+    "Applet intents (Applet runtime tech.bagilov.applet, headless ContentProvider API): " +
+    "applet_info, list_applets, run_applet, install_applet, schedule_applet."
+
+internal const val RUN_INTENT_PARAMETERS_PARAM_DESCRIPTION =
+  "A JSON string containing the parameter values required for the intent. For file intents: " +
+    "path (sandbox-relative, or an absolute device path such as /sdcard/Download/x.txt), " +
+    "content, append, directory ('device' for shared storage, or a granted folder name), " +
+    "fileName, destination (target path for move_file, same area as path), paths (array of " +
+    "source paths for move_files). mkdir creates a folder; move_file relocates one file or " +
+    "folder without deleting it. To organize many files at once, prefer move_files: " +
+    "{\"paths\":[\"Download/a.pdf\",\"Download/b.jpg\"],\"destination\":\"Archives\"," +
+    "\"directory\":\"device\"} moves them all into one folder in a single call instead of one " +
+    "move_file per file. To sort a whole folder for free with the on-device model, call " +
+    "organize_files with {\"path\":\"Download\"}: it starts a background process that " +
+    "categorizes and moves the files in one pass. To find a file by name or text content, call " +
+    "search_files with {\"query\":\"invoice\",\"directory\":\"device\"}: it returns matching " +
+    "paths with snippets (set searchContent=false to match names only). To detect duplicate " +
+    "files, call find_duplicates with {\"path\":\"Download\",\"directory\":\"device\"}: it " +
+    "returns groups of byte-identical files (nothing is deleted). Call storage_status to " +
+    "see which storage areas are reachable. " +
+    "App control: navigate_to {\"destination\":\"Red Square, Moscow\" or \"55.75,37.62\"," +
+    "\"mode\":\"drive|walk|transit|bike\",\"provider\":\"auto|google|yandex_navi|yandex_maps|2gis\"} " +
+    "opens a navigator with the route already built (auto picks an installed map app). " +
+    "open_app {\"app\":\"Yandex Navigator\" or \"ru.yandex.yandexnavi\"} launches an app by name " +
+    "or package. dial_phone {\"phone_number\":\"+79991234567\"} opens the dialer (user taps call). " +
+    "open_url {\"url\":\"https://example.com\"} opens a browser. search_web {\"query\":\"...\"} " +
+    "runs a web search. play_media {\"query\":\"...\",\"provider\":\"auto|youtube|music\"," +
+    "\"volume\":10} opens the media app named by query (e.g. \"Yandex Music\" launches that app) " +
+    "or searches YouTube/music; optional volume is a 0..100 percent applied to media volume. " +
+    "For 'turn on <app> at N% volume' call play_media with the app name as query and volume N. " +
+    "set_volume {\"percent\":10} sets the device-wide media volume (all media apps, not one app) " +
+    "to 10% of the maximum; use it for 'set volume to N%'. Copy the user's number into percent " +
+    "exactly (30% -> 30, 10% -> 10, 150% -> 150); the result reports the percent actually reached. " +
+    "When the user only asks to open a named app (no media), call open_app, not play_media. " +
+    "Applets (load the applet-api skill for the full API and DSL): applet_info {} returns the " +
+    "runtime API version, primitive capabilities, limits and features. list_applets {} returns installed " +
+    "applets with their commands. run_applet {\"name\":\"nfc_read\",\"command\":\"read\"} runs the " +
+    "command HEADLESSLY (no UI) and returns its log output; primitives that need the foreground UI " +
+    "(nfcread) fail in headless mode. install_applet {\"source\":\"applet name\\n...\", " +
+    "\"run_command\":\"cmd\"} validates and publishes applet DSL headlessly and, if run_command is " +
+    "given, runs it and returns the output. schedule_applet {\"name\":\"nfc_read\",\"command\":\"read\"," +
+    "\"delay_minutes\":10} schedules a notification in 10 minutes whose tap opens the applet UI and " +
+    "auto-runs the command (scheduled runs are tap-gated). " +
+    "recent_actions {\"limit\":10} lists the last intents the agent executed on this device with " +
+    "their parameters and results (use to answer 'what did you do' or to verify the previous " +
+    "step). list_scheduled_notifications {} lists pending scheduled notifications; " +
+    "cancel_scheduled_notification {\"id\":\"...\"} or {\"title\":\"...\"} cancels matching ones. " +
+    "Self-improvement (your own skills): list_skills {} lists skills with built-in/custom and " +
+    "selected state. save_skill {\"name\":\"my-skill\",\"description\":\"...\",\"instructions\":\"Markdown " +
+    "instructions...\",\"overwrite\":true} creates or updates a custom skill; built-in skills are " +
+    "read-only; the previous version is backed up. The skill becomes selected immediately, so " +
+    "load_skill {\"skillName\":\"my-skill\"} returns its content in this same session. Use " +
+    "rollback_skill {\"name\":\"my-skill\"} to restore the previous version if the new one is worse. " +
+    "Loop: load_skill -> analyse a failure -> save_skill (overwrite) -> load_skill/verify -> " +
+    "rollback_skill on regression. Every save_skill starts an improvement transaction " +
+    "(baseline snapshot -> observe): improvement_status {} shows it; after " +
+    "3 consecutive failed actions it rolls back automatically, after 5 successful actions it " +
+    "commits; commit_improvement {} / rollback_improvement {} force the outcome; a process crash " +
+    "during observation is rolled back on next start."
+
 class RunIntentTool(
   private val context: Context,
   private val skillsProvider: SkillsProvider,
@@ -37,16 +112,10 @@ class RunIntentTool(
   override var executionContext: ToolExecutionContext? = null
 
   /** Run an Android intent */
-  @Tool(
-    description =
-      "Run an Android intent. It is used to interact with the app to perform certain actions."
-  )
+  @Tool(description = RUN_INTENT_TOOL_DESCRIPTION)
   fun runIntent(
-    @ToolParam(description = "The intent to run.") intent: String,
-    @ToolParam(
-      description = "A JSON string containing the parameter values required for the intent."
-    )
-    parameters: String,
+    @ToolParam(description = RUN_INTENT_INTENT_PARAM_DESCRIPTION) intent: String,
+    @ToolParam(description = RUN_INTENT_PARAMETERS_PARAM_DESCRIPTION) parameters: String,
   ): Map<String, String> {
     return runBlocking(Dispatchers.Default) {
       if (IntentAction.from(intent) == null) {

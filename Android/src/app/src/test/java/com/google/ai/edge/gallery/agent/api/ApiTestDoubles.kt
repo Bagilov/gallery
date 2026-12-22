@@ -34,6 +34,7 @@ class FakeDataStoreRepository : DataStoreRepository {
   val secrets = mutableMapOf<String, String>()
   val safTrees = mutableMapOf<String, String>()
   val apiProviders = mutableListOf<ApiProviderProto>()
+  var activeApiProviderId: String = ""
 
   override fun saveTextInputHistory(history: List<String>) {}
   override fun readTextInputHistory(): List<String> = emptyList()
@@ -53,6 +54,8 @@ class FakeDataStoreRepository : DataStoreRepository {
   }
   override fun readApiProviders(): List<ApiProviderProto> = apiProviders.toList()
   override fun deleteApiProvider(id: String) { apiProviders.removeAll { it.id == id } }
+  override fun readActiveApiProviderId(): String = activeApiProviderId
+  override fun saveActiveApiProviderId(id: String) { activeApiProviderId = id }
   override fun saveAccessTokenData(accessToken: String, refreshToken: String, expiresAt: Long) {}
   override fun clearAccessTokenData() {}
   override fun readAccessTokenData(): AccessTokenData? = null

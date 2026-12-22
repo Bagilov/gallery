@@ -137,6 +137,15 @@ fun ChatHistorySideSheetContent(
               maxLines = 3,
               overflow = TextOverflow.Ellipsis,
             )
+            Text(
+              text =
+                stringResource(
+                  if (session.originalModel.startsWith("api:")) R.string.chat_source_cloud
+                  else R.string.chat_source_local
+                ),
+              style = MaterialTheme.typography.labelSmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
           }
           IconButton(onClick = { itemToDelete = session.sessionId }) {
             Icon(

@@ -20,6 +20,7 @@ import android.content.Context
 import android.util.Log
 import com.google.ai.edge.gallery.data.DataStoreRepository
 import com.google.ai.edge.gallery.tools.ChooseSaveDirectoryToolAction
+import com.google.ai.edge.gallery.tools.OpenAllFilesAccessToolAction
 import com.google.ai.edge.gallery.tools.PickFilesToolAction
 import com.google.ai.edge.gallery.tools.ToolAction
 import com.squareup.moshi.JsonClass
@@ -41,6 +42,24 @@ data class SaveDirectoriesResponse(val directories: List<String>)
 
 /** JSON payload returned by `choose_save_directory`. */
 @JsonClass(generateAdapter = true) data class ChooseDirectoryResponse(val directory: String)
+
+/**
+ * JSON payload returned by `storage_status`.
+ *
+ * @property sandboxRoot Absolute path of the agent file sandbox root.
+ * @property deviceRoot Absolute path of the shared device storage root.
+ * @property deviceAccessGranted Whether "All files access" is granted for this app.
+ * @property saveDirectories Names of the user-granted SAF save directories.
+ * @property nextStep Concrete action the agent should take to reach the requested storage.
+ */
+@JsonClass(generateAdapter = true)
+data class StorageStatusResponse(
+  val sandboxRoot: String,
+  val deviceRoot: String,
+  val deviceAccessGranted: Boolean,
+  val saveDirectories: List<String>,
+  val nextStep: String,
+)
 
 /**
  * File intents that need the system UI: picking documents from the device filesystem and granting
@@ -112,8 +131,7 @@ object SafIntentHandler {
     withContext(Dispatchers.IO) {
       try {
         if (!SharedStorage.isGranted()) {
-          return@withContext "failed: all files access is not granted. Ask the user to enable it " +
-            "in the Files panel, or use pick_file instead."
+          return@withContext SharedStorage.accessDeniedMessage()
         }
         val params =
           MOSHI.adapter(FileOperationParams::class.java).fromJson(parameters.ifEmpty { "{}" })
@@ -172,6 +190,61 @@ object SafIntentHandler {
         "succeeded: exported ${params.path} to \"${tree.name}\"/$written"
       } catch (e: Exception) {
         Log.e(TAG, "export_file failed", e)
+        "failed: ${e.message}"
+      }
+    }
+
+  /** Reports which storage areas the agent can reach and how to unlock the rest. */
+  suspend fun storageStatus(context: Context, dataStoreRepository: DataStoreRepository?): String =
+    withContext(Dispatchers.IO) {
+      try {
+        val granted = SharedStorage.isGranted()
+        val trees =
+          dataStoreRepository?.let { SafFileOperations.grantedTrees(context, it) } ?: emptyList()
+        val nextStep =
+          if (granted) {
+            "Device storage is reachable: use directory='device' or an absolute /sdcard/... path."
+          } else {
+            "Call request_all_files_access to ask the user for All files access, or use pick_file " +
+              "or choose_save_directory."
+          }
+        MOSHI.adapter(StorageStatusResponse::class.java)
+          .toJson(
+            StorageStatusResponse(
+              sandboxRoot = FileSystemHandler.rootDir(context).absolutePath,
+              deviceRoot = SharedStorage.root().absolutePath,
+              deviceAccessGranted = granted,
+              saveDirectories = trees.map { it.name },
+              nextStep = nextStep,
+            )
+          )
+      } catch (e: Exception) {
+        Log.e(TAG, "storage_status failed", e)
+        "failed: ${e.message}"
+      }
+    }
+
+  /**
+   * Opens the system "All files access" settings so the user can grant shared-storage access.
+   *
+   * Returns without waiting for the user: Android force-stops the app when the grant changes, so
+   * awaiting a result here would hang the agent turn. The agent must retry the file call afterwards.
+   */
+  suspend fun requestAllFilesAccess(actionChannel: SendChannel<ToolAction>?): String =
+    withContext(Dispatchers.IO) {
+      try {
+        if (SharedStorage.isGranted()) {
+          return@withContext "succeeded: all files access is already granted; use directory='device'"
+        }
+        if (actionChannel == null) {
+          return@withContext "failed: no UI channel available. Ask the user to enable All files " +
+            "access in the Files panel, then retry."
+        }
+        actionChannel.send(OpenAllFilesAccessToolAction())
+        "succeeded: opened the system All files access settings. Ask the user to enable the toggle " +
+          "for this app, then retry the file request. Android may restart the app after the grant."
+      } catch (e: Exception) {
+        Log.e(TAG, "request_all_files_access failed", e)
         "failed: ${e.message}"
       }
     }

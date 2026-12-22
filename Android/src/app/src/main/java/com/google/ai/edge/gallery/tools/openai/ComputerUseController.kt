@@ -19,10 +19,10 @@ package com.google.ai.edge.gallery.tools.openai
 import android.content.Context
 import android.content.Intent
 import android.graphics.Path
-import android.provider.Settings
 import android.util.Log
 import com.google.ai.edge.gallery.accessibility.DeviceControlService
 import com.google.ai.edge.gallery.data.DataStoreRepository
+import com.google.ai.edge.gallery.intents.AccessSettings
 import com.google.ai.edge.gallery.intents.FileSystemHandler
 import com.google.ai.edge.gallery.tools.AskDeviceControlPermissionAction
 import com.google.ai.edge.gallery.tools.PermissionResult
@@ -58,13 +58,15 @@ class ComputerUseController(
         val name = action.optString("action", "").lowercase()
         if (name == "status") return@withContext status()
         if (name == "enable") return@withContext openAccessibilitySettings()
+        if (name == "app_info") return@withContext openAppInfo()
         if (!DeviceControlService.isRunning()) {
           return@withContext mapOf(
             "status" to "failed",
             "error" to
-              "Device control is not enabled. Ask the user to enable \"Edge Gallery\" in " +
-                "Settings > Accessibility, or call computer_use with {\"action\":\"enable\"} " +
-                "to open that settings page.",
+              "Device control is not enabled. Ask the user to enable \"Edge Gallery agent " +
+                "control\" in Settings > Accessibility, or call computer_use with " +
+                "{\"action\":\"enable\"} to open that settings page." +
+                AccessSettings.restrictedSettingsHint(context),
           )
         }
         val permitted = askPermissionIfNeeded(name, action, actionChannel)
@@ -87,13 +89,23 @@ class ComputerUseController(
     )
 
   private fun openAccessibilitySettings(): Map<String, String> {
-    val intent =
-      Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-    context.startActivity(intent)
+    context.startActivity(AccessSettings.accessibilitySettingsIntent())
     return mapOf(
       "status" to "succeeded",
       "result" to
-        "Opened accessibility settings. Ask the user to enable \"Edge Gallery\", then retry.",
+        "Opened accessibility settings. Ask the user to enable \"Edge Gallery agent control\", " +
+          "then retry." + AccessSettings.restrictedSettingsHint(context),
+    )
+  }
+
+  private fun openAppInfo(): Map<String, String> {
+    context.startActivity(AccessSettings.appDetailsIntent(context))
+    return mapOf(
+      "status" to "succeeded",
+      "result" to
+        "Opened the app info page. Ask the user to tap the top-right menu and enable 'Allow " +
+          "restricted settings' (required for sideloaded installs), then call computer_use with " +
+          "{\"action\":\"enable\"} to open Accessibility and turn on the service.",
     )
   }
 

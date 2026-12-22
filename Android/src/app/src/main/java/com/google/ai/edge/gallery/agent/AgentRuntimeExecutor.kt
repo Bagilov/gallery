@@ -51,6 +51,15 @@ interface AgentRuntimeExecutor {
     get() = null
 
   /**
+   * Optional accelerator label for the chat sender row (e.g. "GPU", "API").
+   *
+   * When non-empty it overrides the model's local accelerator name so remote/API-backed turns are
+   * not mislabeled with the on-device delegate. Empty means "use the model's accelerator".
+   */
+  val acceleratorLabel: String
+    get() = ""
+
+  /**
    * Initializes the underlying model engine, tool dispatcher, and prompt context for an agent
    * session.
    *

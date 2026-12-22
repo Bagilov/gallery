@@ -17,7 +17,8 @@
 package com.google.ai.edge.gallery.ui.home
 
 // import androidx.compose.ui.tooling.preview.Preview
-// import com.google.ai.edge.gallery.ui.theme.GalleryTheme
+// import dagger.hilt.android.EntryPointAccessors
+import com.google.ai.edge.gallery.ui.theme.GalleryTheme
 // import com.google.ai.edge.gallery.ui.preview.PreviewModelManagerViewModel
 import android.Manifest
 import android.content.Context
@@ -58,11 +59,14 @@ import androidx.compose.foundation.text.TextAutoSize
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ListAlt
+import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Error
+import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -70,6 +74,7 @@ import androidx.compose.material3.DrawerValue
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.ModalDrawerSheet
 import androidx.compose.material3.ModalNavigationDrawer
 import androidx.compose.material3.Scaffold
@@ -111,6 +116,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -119,7 +125,11 @@ import com.google.ai.edge.gallery.GalleryTopAppBar
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.data.AppBarAction
 import com.google.ai.edge.gallery.data.AppBarActionType
+import com.google.ai.edge.gallery.customtasks.agentchat.AgentPromptHandoff
 import com.google.ai.edge.gallery.data.BuiltInTaskId
+import com.google.ai.edge.gallery.data.ChatSessionRepositoryEntryPoint
+import com.google.ai.edge.gallery.data.Model
+import com.google.ai.edge.gallery.data.ModelDownloadStatusType
 import com.google.ai.edge.gallery.data.Category
 import com.google.ai.edge.gallery.data.CategoryInfo
 import com.google.ai.edge.gallery.data.Task
@@ -133,6 +143,7 @@ import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.ui.theme.customColors
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
+import dagger.hilt.android.EntryPointAccessors
 
 private const val TAG = "AGHomeScreen"
 private const val TASK_COUNT_ANIMATION_DURATION = 250
@@ -163,6 +174,9 @@ fun HomeScreen(
   navigateToTaskScreen: (Task) -> Unit,
   onModelsClicked: () -> Unit,
   onNotificationsClicked: () -> Unit,
+  onActionsClicked: () -> Unit,
+  onAppletsClicked: () -> Unit,
+  onOpenModelChat: (Task, Model) -> Unit,
   enableAnimation: Boolean,
   modifier: Modifier = Modifier,
 ) {
@@ -327,6 +341,119 @@ fun HomeScreen(
               }
               Spacer(modifier = Modifier.height(16.dp))
               Row(modifier = Modifier.fillMaxWidth()) {
+                SquareDrawerItem(
+                  label = stringResource(R.string.drawer_notifications_label),
+                  description = stringResource(R.string.drawer_notifications_description),
+                  icon = Icons.Rounded.Notifications,
+                  onClick = {
+                    scope.launch { drawerState.close() }
+                    scope.launch {
+                      delay(50)
+                      onNotificationsClicked()
+                    }
+                  },
+                  modifier = Modifier.weight(1f),
+                  iconBrush =
+                    linearGradient(
+                      colors =
+                        listOf(
+                          MaterialTheme.customColors.taskBgGradientColors[0][0],
+                          MaterialTheme.customColors.taskBgGradientColors[0][1],
+                        )
+                    ),
+                )
+                Spacer(modifier = Modifier.width(16.dp))
+                SquareDrawerItem(
+                  label = stringResource(R.string.drawer_applets_label),
+                  description = stringResource(R.string.drawer_applets_description),
+                  icon = Icons.Rounded.Apps,
+                  onClick = {
+                    scope.launch { drawerState.close() }
+                    scope.launch {
+                      delay(50)
+                      onAppletsClicked()
+                    }
+                  },
+                  modifier = Modifier.weight(1f),
+                  iconBrush =
+                    linearGradient(
+                      colors =
+                        listOf(
+                          MaterialTheme.customColors.taskBgGradientColors[3][0],
+                          MaterialTheme.customColors.taskBgGradientColors[3][1],
+                        )
+                    ),
+                )
+              }
+              Spacer(modifier = Modifier.height(16.dp))
+              Row(modifier = Modifier.fillMaxWidth()) {
+                SquareDrawerItem(
+                  label = stringResource(R.string.actions_title),
+                  description = stringResource(R.string.drawer_actions_description),
+                  icon = Icons.Rounded.History,
+                  onClick = {
+                    scope.launch { drawerState.close() }
+                    scope.launch {
+                      delay(50)
+                      onActionsClicked()
+                    }
+                  },
+                  modifier = Modifier.weight(1f),
+                  iconBrush =
+                    linearGradient(
+                      colors =
+                        listOf(
+                          MaterialTheme.customColors.taskBgGradientColors[2][0],
+                          MaterialTheme.customColors.taskBgGradientColors[2][1],
+                        )
+                    ),
+                )
+                Spacer(modifier = Modifier.width(16.dp))
+                Spacer(modifier = Modifier.weight(1f))
+              }
+              val drawerCategories =
+                sortedCategories.mapNotNull { category ->
+                  val categoryTasks =
+                    uiState.tasksByCategory[category.id].orEmpty().filter {
+                      it.id != BuiltInTaskId.LLM_AGENT_CHAT
+                    }
+                  if (categoryTasks.isEmpty()) null else category to categoryTasks
+                }
+              if (drawerCategories.isNotEmpty()) {
+                Spacer(modifier = Modifier.height(16.dp))
+                Text(
+                  text = stringResource(R.string.explore_other_use_cases),
+                  style = MaterialTheme.typography.titleMedium,
+                )
+                drawerCategories.forEach { (category, categoryTasks) ->
+                  Text(
+                    text = getCategoryLabel(context = context, category = category),
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                  )
+                  categoryTasks.forEach { task ->
+                    Column(
+                      modifier =
+                        Modifier.fillMaxWidth()
+                          .clip(RoundedCornerShape(12.dp))
+                          .clickable {
+                            scope.launch { drawerState.close() }
+                            navigateToTaskScreen(task)
+                          }
+                          .padding(horizontal = 8.dp, vertical = 8.dp),
+                    ) {
+                      Text(task.label, style = MaterialTheme.typography.bodyLarge)
+                      if (task.shortDescription.isNotEmpty()) {
+                        Text(
+                          task.shortDescription,
+                          style = MaterialTheme.typography.bodySmall,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                      }
+                    }
+                  }
+                }
               }
             }
           }
@@ -411,52 +538,117 @@ fun HomeScreen(
                 colorFilter = ColorFilter.tint(MaterialTheme.customColors.bgStarColor),
               )
 
-              Column(modifier = Modifier.fillMaxWidth()) {
-                var selectedCategoryIndex by remember { mutableIntStateOf(0) }
+              // The home screen is the agent workspace: only the agent entry lives here, every
+              // other capability is available from the drawer menu.
+              Column(
+                modifier =
+                  Modifier.fillMaxWidth().padding(horizontal = 24.dp).padding(top = 24.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp),
+              ) {
+                AppTitle(enableAnimation = enableAnimation)
 
-                // App title and intro text.
-                Column(
-                  modifier =
-                    Modifier.padding(horizontal = 24.dp)
-                      .padding(top = 24.dp, bottom = 16.dp)
-                      .semantics(mergeDescendants = true) {},
-                  verticalArrangement = Arrangement.spacedBy(8.dp),
+                var agentPrompt by remember { mutableStateOf("") }
+                OutlinedTextField(
+                  value = agentPrompt,
+                  onValueChange = { agentPrompt = it },
+                  modifier = Modifier.fillMaxWidth(),
+                  placeholder = { Text(stringResource(R.string.home_agent_prompt_hint)) },
+                  maxLines = 3,
+                )
+                Button(
+                  onClick = {
+                    val text = agentPrompt.trim()
+                    if (text.isNotEmpty()) {
+                      val task = tasks.firstOrNull { it.id == BuiltInTaskId.LLM_AGENT_CHAT }
+                      val model =
+                        task?.models?.firstOrNull { m ->
+                          uiState.modelDownloadStatus[m.name]?.status ==
+                            ModelDownloadStatusType.SUCCEEDED
+                        } ?: task?.models?.firstOrNull()
+                      if (task != null && model != null) {
+                        AgentPromptHandoff.pending = text
+                        agentPrompt = ""
+                        onOpenModelChat(task, model)
+                      }
+                    }
+                  },
+                  enabled = agentPrompt.isNotBlank(),
+                  modifier = Modifier.align(Alignment.End),
                 ) {
-                  AppTitle(enableAnimation = enableAnimation)
-                  IntroText(enableAnimation = enableAnimation)
-                  TryEgv2IntroText(enableAnimation = enableAnimation)
+                  Text(stringResource(R.string.home_agent_send))
                 }
 
-                // Tab header for categories.
-                //
-                // synchronizes the `pagerState` and the `selectedCategoryIndex` to ensure that
-                //  both the tab header and the task list always show the correct category and page.
-                val pagerState = rememberPagerState(pageCount = { sortedCategories.size })
-                LaunchedEffect(pagerState.settledPage) {
-                  selectedCategoryIndex = pagerState.settledPage
+                val chatSessionRepository =
+                  remember {
+                    EntryPointAccessors.fromApplication(
+                      context.applicationContext,
+                      ChatSessionRepositoryEntryPoint::class.java,
+                    ).chatSessionRepository()
+                  }
+                val allSessions by
+                  chatSessionRepository.chatSessions.collectAsState(initial = emptyList())
+                val agentSessions =
+                  remember(allSessions) {
+                    allSessions
+                      .filter { it.taskId == BuiltInTaskId.LLM_AGENT_CHAT }
+                      .take(3)
+                  }
+                if (agentSessions.isNotEmpty()) {
+                  Text(
+                    text = stringResource(R.string.home_recent_chats_title),
+                    style = MaterialTheme.typography.titleMedium,
+                  )
+                  agentSessions.forEach { session ->
+                    val isCloud = session.originalModel.startsWith("api:")
+                    Card(
+                      modifier =
+                        Modifier.fillMaxWidth().clickable {
+                          val task = tasks.firstOrNull { it.id == BuiltInTaskId.LLM_AGENT_CHAT }
+                          val model =
+                            task?.models?.firstOrNull { it.name == session.originalModel }
+                              ?: task?.models?.firstOrNull { m ->
+                                uiState.modelDownloadStatus[m.name]?.status ==
+                                  ModelDownloadStatusType.SUCCEEDED
+                              }
+                              ?: task?.models?.firstOrNull()
+                          if (task != null && model != null) {
+                            AgentPromptHandoff.pendingSessionId = session.sessionId
+                            onOpenModelChat(task, model)
+                          }
+                        }
+                    ) {
+                      Column(modifier = Modifier.padding(12.dp)) {
+                        Text(
+                          session.title.ifEmpty { session.sessionId },
+                          style = MaterialTheme.typography.bodyLarge,
+                          maxLines = 2,
+                          overflow = TextOverflow.Ellipsis,
+                        )
+                        Text(
+                          text =
+                            stringResource(
+                              if (isCloud) R.string.chat_source_cloud
+                              else R.string.chat_source_local
+                            ),
+                          style = MaterialTheme.typography.labelSmall,
+                          color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                      }
+                    }
+                  }
                 }
-                if (sortedCategories.size > 1) {
-                  CategoryTabHeader(
-                    sortedCategories = sortedCategories,
-                    selectedIndex = selectedCategoryIndex,
-                    enableAnimation = enableAnimation,
-                    onCategorySelected = { index ->
-                      selectedCategoryIndex = index
-                      scope.launch { pagerState.animateScrollToPage(page = index) }
-                    },
+
+                val agentTask = tasks.firstOrNull { it.id == BuiltInTaskId.LLM_AGENT_CHAT }
+                if (agentTask != null) {
+                  TaskCard(
+                    task = agentTask,
+                    index = 0,
+                    animate = false,
+                    onClick = { navigateToTaskScreen(agentTask) },
+                    modifier = Modifier.fillMaxWidth(),
+                    description = agentTask.shortDescription,
                   )
                 }
-
-                // Task list in a horizontal pager. Each page shows the list of tasks for the
-                // category.
-                TaskList(
-                  modelManagerViewModel = modelManagerViewModel,
-                  pagerState = pagerState,
-                  sortedCategories = sortedCategories,
-                  tasksByCategories = uiState.tasksByCategory,
-                  enableAnimation = enableAnimation,
-                  navigateToTaskScreen = navigateToTaskScreen,
-                )
 
                 Spacer(modifier = Modifier.height(innerPadding.calculateBottomPadding() + 10.dp))
               }
@@ -528,8 +720,8 @@ fun HomeScreen(
 
 @Composable
 private fun AppTitle(enableAnimation: Boolean) {
-  val text1 = "Google"
-  val text2 = "AI Edge Gallery"
+  val text1 = stringResource(R.string.app_name_first_part)
+  val text2 = stringResource(R.string.app_name_second_part)
   val annotatedText = buildAnnotatedString {
     withStyle(style = SpanStyle(color = MaterialTheme.colorScheme.onSurface)) { append(text1) }
     append(" ")
@@ -551,362 +743,6 @@ private fun AppTitle(enableAnimation: Boolean) {
   )
 }
 
-@Composable
-private fun IntroText(enableAnimation: Boolean) {
-  val litertUrl = "https://huggingface.co/litert-community"
-
-  // Intro text animation:
-  //
-  // fade in + slide up.
-  val progress =
-    if (!enableAnimation) {
-      1f
-    } else {
-      rememberDelayedAnimationProgress(
-        initialDelay = TITLE_SECOND_LINE_ANIMATION_START,
-        animationDurationMs = CONTENT_COMPOSABLES_ANIMATION_DURATION,
-        animationLabel = "intro text animation",
-      )
-    }
-
-  val introText = buildAnnotatedString {
-    val gemma4Url = "https://ai.google.dev/gemma"
-    append("${stringResource(R.string.gemma4_intro_part_1)} ")
-    append(
-      buildTrackableUrlAnnotatedString(
-        url = litertUrl,
-        linkText = stringResource(R.string.litert_community_label),
-      )
-    )
-    append("${stringResource(R.string.gemma4_intro_part_2)} ")
-    append(
-      buildTrackableUrlAnnotatedString(
-        url = gemma4Url,
-        linkText = stringResource(R.string.gemma4_label),
-      )
-    )
-    append(".")
-  }
-  Text(
-    introText,
-    style = MaterialTheme.typography.bodyMedium,
-    modifier =
-      Modifier.graphicsLayer {
-        alpha = progress
-        translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1 - progress)).toPx()
-      },
-  )
-}
-
-@Composable
-private fun TryGm4IntroText(enableAnimation: Boolean) {
-  // fade in + slide up.
-  val progress =
-    if (!enableAnimation) {
-      1f
-    } else {
-      rememberDelayedAnimationProgress(
-        initialDelay = TITLE_SECOND_LINE_ANIMATION_START,
-        animationDurationMs = CONTENT_COMPOSABLES_ANIMATION_DURATION,
-        animationLabel = "intro text animation",
-      )
-    }
-  Row(
-    modifier =
-      Modifier.padding(top = 24.dp).graphicsLayer {
-        alpha = progress
-        translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1 - progress)).toPx()
-      },
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    Icon(
-      ImageVector.vectorResource(R.drawable.gemma_logo),
-      contentDescription = null,
-      modifier = Modifier.size(24.dp),
-      tint = MaterialTheme.colorScheme.primary,
-    )
-    Text(
-      text = stringResource(R.string.gemma_reskin_try_gemma_4_title),
-      style =
-        MaterialTheme.typography.headlineSmall.copy(
-          fontWeight = FontWeight.Medium,
-          fontSize = 20.sp,
-          lineHeight = 24.sp,
-        ),
-      color = MaterialTheme.colorScheme.onSurface,
-    )
-  }
-
-  Text(
-    stringResource(R.string.gemma_reskin_try_gemma_4_description),
-    style = MaterialTheme.typography.bodyMedium,
-    modifier =
-      Modifier.graphicsLayer {
-        alpha = progress
-        translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1 - progress)).toPx()
-      },
-  )
-}
-
-@Composable
-private fun TryEgv2IntroText(enableAnimation: Boolean) {
-  // fade in + slide up.
-  val progress =
-    if (!enableAnimation) {
-      1f
-    } else {
-      rememberDelayedAnimationProgress(
-        initialDelay = TITLE_SECOND_LINE_ANIMATION_START,
-        animationDurationMs = CONTENT_COMPOSABLES_ANIMATION_DURATION,
-        animationLabel = "intro text animation",
-      )
-    }
-  Row(
-    modifier =
-      Modifier.padding(top = 24.dp).graphicsLayer {
-        alpha = progress
-        translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1 - progress)).toPx()
-      },
-    verticalAlignment = Alignment.CenterVertically,
-    horizontalArrangement = Arrangement.spacedBy(8.dp),
-  ) {
-    Icon(
-      ImageVector.vectorResource(R.drawable.gemma_logo),
-      contentDescription = null,
-      modifier = Modifier.size(24.dp),
-      tint = MaterialTheme.colorScheme.primary,
-    )
-    Text(
-      text = stringResource(R.string.try_egv2_title),
-      style =
-        MaterialTheme.typography.headlineSmall.copy(
-          fontWeight = FontWeight.Medium,
-          fontSize = 20.sp,
-          lineHeight = 24.sp,
-        ),
-      color = MaterialTheme.colorScheme.onSurface,
-      maxLines = 1,
-      autoSize = TextAutoSize.StepBased(minFontSize = 14.sp, maxFontSize = 20.sp, stepSize = 1.sp),
-    )
-  }
-
-  Text(
-    stringResource(R.string.try_egv2_description),
-    style = MaterialTheme.typography.bodyMedium,
-    modifier =
-      Modifier.graphicsLayer {
-        alpha = progress
-        translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1 - progress)).toPx()
-      },
-  )
-}
-
-@Composable
-private fun CategoryTabHeader(
-  sortedCategories: List<CategoryInfo>,
-  selectedIndex: Int,
-  enableAnimation: Boolean,
-  onCategorySelected: (Int) -> Unit,
-) {
-  val context = LocalContext.current
-  val scope = rememberCoroutineScope()
-  val listState = rememberLazyListState()
-
-  val progress =
-    if (!enableAnimation) 1f
-    else
-      rememberDelayedAnimationProgress(
-        initialDelay = TASK_LIST_ANIMATION_START,
-        animationDurationMs = CONTENT_COMPOSABLES_ANIMATION_DURATION,
-        animationLabel = "task card animation",
-      )
-
-  LazyRow(
-    state = listState,
-    modifier =
-      Modifier.fillMaxWidth().padding(bottom = 32.dp).graphicsLayer {
-        alpha = progress
-        translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1 - progress)).toPx()
-      },
-    horizontalArrangement = Arrangement.spacedBy(16.dp),
-  ) {
-    item(key = "spacer_start") { Spacer(modifier = Modifier.width(8.dp)) }
-    itemsIndexed(items = sortedCategories) { index, category ->
-      Row(
-        modifier =
-          Modifier.height(40.dp)
-            .clip(CircleShape)
-            .background(
-              color =
-                if (selectedIndex == index) MaterialTheme.customColors.tabHeaderBgColor
-                else Color.Transparent
-            )
-            .selectable(
-              selected = (selectedIndex == index),
-              role = Role.Tab,
-              onClick = {
-                onCategorySelected(index)
-
-                // Scroll to clicked item when the item is not fully inside view.
-                scope.launch {
-                  val visibleItems = listState.layoutInfo.visibleItemsInfo
-                  val targetItem = visibleItems.find {
-                    // +1 because the first item is the item keyed at spacer_start.
-                    it.index == index + 1
-                  }
-                  if (
-                    targetItem == null ||
-                      targetItem.offset < 0 ||
-                      targetItem.offset + targetItem.size > listState.layoutInfo.viewportSize.width
-                  ) {
-                    listState.animateScrollToItem(index = index)
-                  }
-                }
-              },
-            ),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.Center,
-      ) {
-        Text(
-          getCategoryLabel(context = context, category = category),
-          modifier = Modifier.padding(horizontal = 16.dp),
-          style = MaterialTheme.typography.labelLarge,
-          color =
-            if (selectedIndex == index) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-      }
-    }
-    item(key = "spacer_end") { Spacer(modifier = Modifier.width(8.dp)) }
-  }
-}
-
-@Composable
-private fun TaskList(
-  modelManagerViewModel: ModelManagerViewModel,
-  pagerState: PagerState,
-  sortedCategories: List<CategoryInfo>,
-  tasksByCategories: Map<String, List<Task>>,
-  enableAnimation: Boolean,
-  navigateToTaskScreen: (Task) -> Unit,
-) {
-  // Model list animation:
-  //
-  // 1.  Slide Up: The entire column of task cards translates upwards,
-  // 2.  Fade in one by one: The task card fade in one by one. See TaskCard for details.
-  val progress =
-    if (!enableAnimation) {
-      1f
-    } else {
-      rememberDelayedAnimationProgress(
-        initialDelay = TASK_LIST_ANIMATION_START,
-        animationDurationMs = CONTENT_COMPOSABLES_ANIMATION_DURATION,
-        animationLabel = "task card animation",
-      )
-    }
-
-  // Tracks when the initial animation is done.
-  //
-  var initialAnimationDone by remember { mutableStateOf(false) }
-  LaunchedEffect(Unit) {
-    // Use 5 iterations to make sure all visible task cards are animated.
-    delay(((TASK_CARD_ANIMATION_DURATION + TASK_CARD_ANIMATION_DELAY_OFFSET) * 5).toLong())
-    initialAnimationDone = true
-  }
-
-  val taskIds = listOf(BuiltInTaskId.SMART_ALBUM, BuiltInTaskId.VIDEO_MOMENT_FINDER)
-
-  // The highlighted tiles at the top.
-  Column(
-    verticalArrangement = Arrangement.spacedBy(10.dp),
-    modifier =
-      Modifier.padding(horizontal = 24.dp).graphicsLayer {
-        alpha = progress
-        translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1 - progress)).toPx()
-      },
-  ) {
-    val chatToDescription =
-      mapOf(
-        BuiltInTaskId.LLM_CHAT to stringResource(R.string.gemma_reskin_try_gemma_4_chat),
-        // use "\u00a0" to make sure the word before and after it should always be together when
-        // wrapping lines.
-        BuiltInTaskId.LLM_AGENT_CHAT to stringResource(R.string.gemma_reskin_try_gemma_4_skills),
-        BuiltInTaskId.SMART_ALBUM to stringResource(R.string.task_desc_smart_album),
-        BuiltInTaskId.VIDEO_MOMENT_FINDER to stringResource(R.string.task_desc_video_moment_finder),
-      )
-    for (task in taskIds.map { modelManagerViewModel.getTaskById(it)!! }) {
-      TaskCard(
-        task = task,
-        index = 0,
-        animate = !initialAnimationDone && enableAnimation,
-        onClick = { navigateToTaskScreen(task) },
-        modifier = Modifier.fillMaxWidth(),
-        description = chatToDescription[task.id]!!,
-      )
-    }
-
-    Text(
-      text = stringResource(R.string.explore_other_use_cases),
-      style =
-        MaterialTheme.typography.headlineSmall.copy(
-          fontWeight = FontWeight.Medium,
-          fontSize = 20.sp,
-          lineHeight = 24.sp,
-        ),
-      color = MaterialTheme.colorScheme.onSurface,
-      modifier = Modifier.padding(top = 22.dp, bottom = 16.dp),
-    )
-  }
-
-  HorizontalPager(
-    state = pagerState,
-    verticalAlignment = Alignment.Top,
-    contentPadding = PaddingValues(horizontal = 20.dp),
-  ) { pageIndex ->
-    val tasks = tasksByCategories[sortedCategories[pageIndex].id]!!.filter { it.id !in taskIds }
-    Column(
-      verticalArrangement = Arrangement.spacedBy(16.dp),
-      modifier =
-        Modifier.fillMaxWidth().padding(4.dp).graphicsLayer {
-          translationY = (CONTENT_COMPOSABLES_OFFSET_Y.dp * (1 - progress)).toPx()
-        },
-    ) {
-      for (i in tasks.indices step 2) {
-        Row(
-          modifier = Modifier.fillMaxWidth(),
-          horizontalArrangement = Arrangement.spacedBy(16.dp),
-        ) {
-          // First item in the row
-          TaskCard(
-            task = tasks[i],
-            index = i,
-            animate =
-              (pageIndex == 0 || pageIndex == 1) && !initialAnimationDone && enableAnimation,
-            onClick = { navigateToTaskScreen(tasks[i]) },
-            modifier = Modifier.weight(1f),
-            square = true,
-          )
-
-          // Second item in the row, if it exists
-          if (i + 1 < tasks.size) {
-            TaskCard(
-              task = tasks[i + 1],
-              index = i + 1,
-              animate =
-                (pageIndex == 0 || pageIndex == 1) && !initialAnimationDone && enableAnimation,
-              onClick = { navigateToTaskScreen(tasks[i + 1]) },
-              modifier = Modifier.weight(1f),
-              square = true,
-            )
-          } else {
-            // Add a spacer to fill the remaining space if there's only one item in the last row
-            Spacer(modifier = Modifier.weight(1f))
-          }
-        }
-      }
-    }
-  }
-}
 
 @Composable
 private fun TaskCard(

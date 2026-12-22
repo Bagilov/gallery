@@ -43,6 +43,13 @@ interface ChatSessionRepository {
   suspend fun clearAllChatSessions()
 }
 
+/** Hilt entry point for composing screens that list recent chat sessions (e.g. Home). */
+@dagger.hilt.EntryPoint
+@dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+interface ChatSessionRepositoryEntryPoint {
+  fun chatSessionRepository(): ChatSessionRepository
+}
+
 /** Default implementation of [ChatSessionRepository] backed by [UserData] Proto DataStore. */
 @Singleton
 open class DefaultChatSessionRepository

@@ -44,15 +44,16 @@ class SandboxShell(root: File) {
       } catch (e: Exception) {
         return "error: ${e.message}"
       }
+    val capped = if (output.length > MAX_OUTPUT_CHARS) output.take(MAX_OUTPUT_CHARS) else output
     if (redirectIndex >= 0) {
       val target = tokens.getOrNull(redirectIndex + 1) ?: return "error: missing redirection target"
       val file = resolve(target)
       if (file.isDirectory) return "error: redirection target is a directory: $target"
       file.parentFile?.mkdirs()
-      if (tokens[redirectIndex] == ">>") file.appendText(output) else file.writeText(output)
+      if (tokens[redirectIndex] == ">>") file.appendText(capped) else file.writeText(capped)
       return ""
     }
-    return output.take(MAX_OUTPUT_CHARS)
+    return capped
   }
 
   /** Current working directory relative to the sandbox root. */
@@ -81,8 +82,9 @@ class SandboxShell(root: File) {
     }
 
   private fun resolve(path: String): File {
-    val cleaned = path.trim().trimStart('/')
-    val base = if (path.startsWith("/")) root else cwd
+    val trimmed = path.trim()
+    val cleaned = trimmed.trimStart('/')
+    val base = if (trimmed.startsWith("/")) root else cwd
     return resolveWithinRoot(root, File(base, cleaned).relativeTo(root).path)
   }
 

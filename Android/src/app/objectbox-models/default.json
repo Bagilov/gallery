@@ -1,0 +1,102 @@
+{
+  "_note1": "KEEP THIS FILE! Check it into a version control system (VCS) like git.",
+  "_note2": "ObjectBox manages crucial IDs for your object model. See docs for details.",
+  "_note3": "If you have VCS merge conflicts, you must resolve them according to ObjectBox docs.",
+  "entities": [
+    {
+      "id": "1:3977038401299581097",
+      "lastPropertyId": "5:9163291048647079567",
+      "name": "IndexedChunk",
+      "properties": [
+        {
+          "id": "1:2798228661957354590",
+          "name": "id",
+          "type": 6,
+          "flags": 1
+        },
+        {
+          "id": "2:8527568220948886108",
+          "name": "path",
+          "indexId": "1:5143099956994581143",
+          "type": 9,
+          "flags": 2048
+        },
+        {
+          "id": "3:1347064902485674453",
+          "name": "chunkIndex",
+          "type": 5
+        },
+        {
+          "id": "4:7797085405741682165",
+          "name": "text",
+          "type": 9
+        },
+        {
+          "id": "5:9163291048647079567",
+          "name": "embedding",
+          "indexId": "2:5233330069906454246",
+          "type": 28,
+          "flags": 8
+        }
+      ],
+      "relations": []
+    },
+    {
+      "id": "2:8816349188796380783",
+      "lastPropertyId": "7:9100123620112139599",
+      "name": "IndexedFile",
+      "properties": [
+        {
+          "id": "1:5572527343531792148",
+          "name": "id",
+          "type": 6,
+          "flags": 1
+        },
+        {
+          "id": "2:6045054961640164553",
+          "name": "path",
+          "indexId": "3:6465599850738599732",
+          "type": 9,
+          "flags": 2048
+        },
+        {
+          "id": "3:4868049196327121111",
+          "name": "modifiedAt",
+          "type": 6
+        },
+        {
+          "id": "4:5349759852028538626",
+          "name": "sizeBytes",
+          "type": 6
+        },
+        {
+          "id": "5:4966156818675719452",
+          "name": "contentHash",
+          "type": 9
+        },
+        {
+          "id": "6:9201300177723469393",
+          "name": "chunkCount",
+          "type": 5
+        },
+        {
+          "id": "7:9100123620112139599",
+          "name": "indexedAt",
+          "type": 6
+        }
+      ],
+      "relations": []
+    }
+  ],
+  "lastEntityId": "2:8816349188796380783",
+  "lastIndexId": "3:6465599850738599732",
+  "lastRelationId": "0:0",
+  "lastSequenceId": "0:0",
+  "modelVersion": 5,
+  "modelVersionParserMinimum": 5,
+  "retiredEntityUids": [],
+  "retiredIndexUids": [],
+  "retiredPropertyUids": [],
+  "retiredRelationUids": [],
+  "version": 1
+}

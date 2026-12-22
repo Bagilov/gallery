@@ -188,8 +188,16 @@ class FileSystemHandlerInstrumentedTest {
       SharedStorage.isGranted(),
     )
     val probe = "agent_e2e_probe_${System.currentTimeMillis()}.txt"
-    shell("mkdir -p /storage/emulated/0/Download")
-    shell("echo agent-test-marker > /storage/emulated/0/Download/$probe")
+    // Create via the app: shell-created files are invisible to the app's FUSE view on the emulator.
+    val created =
+      handle(
+        "write_file",
+        """{"directory":"device","path":"Download/$probe","content":"agent-test-marker"}""",
+      )
+    org.junit.Assume.assumeTrue(
+      "device storage not writable; pre-set appops before app start",
+      created.startsWith("succeeded"),
+    )
     // The shared-storage FUSE view is mounted at process start; when the grant was toggled at
     // runtime the process may still see the sandboxed view. Skip in that case.
     org.junit.Assume.assumeTrue(

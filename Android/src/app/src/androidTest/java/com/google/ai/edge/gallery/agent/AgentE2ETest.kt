@@ -218,6 +218,58 @@ class AgentE2ETest {
     )
   }
 
+  @Test
+  fun finds_device_file_by_absolute_path() {
+    Assume.assumeTrue(
+      "all files access not granted; pre-set appops before running",
+      com.google.ai.edge.gallery.intents.SharedStorage.isGranted(),
+    )
+    val marker = "ORION-${System.currentTimeMillis()}"
+    val probe = "agent_e2e_abs_${System.currentTimeMillis()}.txt"
+    val devicePath = "/storage/emulated/0/Download/$probe"
+    // Create via the app: shell-created files are invisible to the app's FUSE view on the emulator.
+    val created =
+      runBlocking {
+        FileSystemHandler.writeFile(
+          context,
+          """{"directory":"device","path":"Download/$probe","content":"The project codename is $marker."}""",
+        )
+      }
+    Assume.assumeTrue(
+      "device storage not writable; pre-set appops before app start",
+      created.startsWith("succeeded"),
+    )
+    Assume.assumeTrue(
+      "grant not visible to this process; pre-set appops before running",
+      File(devicePath).exists(),
+    )
+    try {
+      val response =
+        runTurn(
+          "Use the file_search tool with path='/storage/emulated/0/Download' to search the device " +
+            "storage for the text '$marker'. The matching file mentions a project codename. " +
+            "Reply with that codename."
+        )
+      assertTrue("agent turn failed: ${response.output}", response.isSuccessful)
+      assertTrue(
+        "file_search was not invoked; progress=$progressLabels; output=${response.output}",
+        progressLabels.any { it.contains("Searching files") },
+      )
+      assertTrue(
+        "codename not found in answer: ${response.output}",
+        response.output.contains("ORION", ignoreCase = true),
+      )
+    } finally {
+      shell("rm -f $devicePath")
+    }
+  }
+
+  private fun shell(command: String) {
+    InstrumentationRegistry.getInstrumentation().uiAutomation.executeShellCommand(command).use {
+      java.io.FileInputStream(it.fileDescriptor).readBytes()
+    }
+  }
+
   private fun runTurn(query: String): AgentResponse =
     runBlocking { withTimeout(420_000L) { executor.execute(AgentExecutionContext(), AgentRequest(query)) } }
 
@@ -243,82 +295,10 @@ class AgentE2ETest {
       "You are a helpful on-device agent. You have tools: web_search, file_search, " +
         "code_interpreter, local_shell, hosted_mcp, and run_intent for file operations " +
         "(read_file, write_file, list_files, delete_file, pick_file, export_file; " +
-        "directory='device' addresses the whole device storage when all files access is granted). " +
+        "directory='device' addresses the whole device storage when all files access is granted; " +
+        "absolute paths like /sdcard/Download/file.txt also address device storage). " +
         "Use tools to accomplish the task. Be concise. Do not ask the user questions; act."
 
-    // Official Qwen2.5 tool template adapted for LiteRT-LM: message content may arrive as a
-    // sequence of parts instead of a string, which breaks the stock template's "+" concatenation.
-    // The content_text macro flattens parts to text; tool arguments are emitted verbatim when
-    // already serialized.
-    private const val QWEN_TOOL_TEMPLATE =
-      """{%- macro content_text(content) -%}
-{%- if content is string -%}
-{{- content }}
-{%- elif content is sequence -%}
-{%- for part in content -%}
-{%- if part is string -%}{{- part }}
-{%- elif part['text'] is defined -%}{{- part['text'] }}
-{%- endif -%}
-{%- endfor -%}
-{%- elif content is defined and content is not none -%}
-{{- content }}
-{%- endif -%}
-{%- endmacro -%}
-{%- if tools %}
-    {{- '<|im_start|>system\n' }}
-    {%- if messages[0]['role'] == 'system' %}
-        {{- content_text(messages[0]['content']) }}
-    {%- else %}
-        {{- 'You are Qwen, created by Alibaba Cloud. You are a helpful assistant.' }}
-    {%- endif %}
-    {{- "\n\n# Tools\n\nYou may call one or more functions to assist with the user query.\n\nYou are provided with function signatures within <tools></tools> XML tags:\n<tools>" }}
-    {%- for tool in tools %}
-        {{- "\n" }}
-        {{- tool | tojson }}
-    {%- endfor %}
-    {{- "\n</tools>\n\nFor each function call, return a json object with function name and arguments within <tool_call></tool_call> XML tags:\n<tool_call>\n{\"name\": <function-name>, \"arguments\": <args-json-object>}\n</tool_call><|im_end|>\n" }}
-{%- else %}
-    {%- if messages[0]['role'] == 'system' %}
-        {{- '<|im_start|>system\n' }}{{ content_text(messages[0]['content']) }}{{ '<|im_end|>\n' }}
-    {%- else %}
-        {{- '<|im_start|>system\nYou are Qwen, created by Alibaba Cloud. You are a helpful assistant.<|im_end|>\n' }}
-    {%- endif %}
-{%- endif %}
-{%- for message in messages %}
-    {%- if (message.role == "user") or (message.role == "system" and not loop.first) or (message.role == "assistant" and not message.tool_calls) %}
-        {{- '<|im_start|>' + message.role + '\n' }}{{ content_text(message.content) }}{{ '<|im_end|>' + '\n' }}
-    {%- elif message.role == "assistant" %}
-        {{- '<|im_start|>' + message.role }}
-        {%- if message.content %}
-            {{- '\n' }}{{ content_text(message.content) }}
-        {%- endif %}
-        {%- for tool_call in message.tool_calls %}
-            {%- if tool_call.function is defined %}
-                {%- set tool_call = tool_call.function %}
-            {%- endif %}
-            {{- '\n<tool_call>\n{"name": "' }}
-            {{- tool_call.name }}
-            {{- '", "arguments": ' }}
-            {%- if tool_call.arguments is string %}
-                {{- tool_call.arguments }}
-            {%- else %}
-                {{- tool_call.arguments | tojson }}
-            {%- endif %}
-            {{- '}\n</tool_call>' }}
-        {%- endfor %}
-        {{- '<|im_end|>\n' }}
-    {%- elif message.role == "tool" %}
-        {%- if (loop.index0 == 0) or (messages[loop.index0 - 1].role != "tool") %}
-            {{- '<|im_start|>user' }}
-        {%- endif %}
-        {{- '\n<tool_response>\n' }}{{ content_text(message.content) }}{{ '\n</tool_response>' }}
-        {%- if loop.last or (messages[loop.index0 + 1].role != "tool") %}
-            {{- '<|im_end|>\n' }}
-        {%- endif %}
-    {%- endif %}
-{%- endfor %}
-{%- if add_generation_prompt %}
-    {{- '<|im_start|>assistant\n' }}
-{%- endif %}"""
+    private const val QWEN_TOOL_TEMPLATE = E2EQwenToolTemplate.QWEN_TOOL_TEMPLATE
   }
 }

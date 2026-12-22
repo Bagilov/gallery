@@ -26,13 +26,15 @@ import com.google.ai.edge.gallery.agent.AgentRuntimeConfig
 import com.google.ai.edge.gallery.agent.AgentRuntimeExecutor
 import com.google.ai.edge.gallery.tools.ToolExecutionContext
 import com.google.ai.edge.gallery.tools.ToolsProvider
+import com.google.ai.edge.litertlm.Message
+import com.google.ai.edge.litertlm.Role
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.channels.awaitClose
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.callbackFlow
@@ -61,6 +63,7 @@ class ApiAgentRuntimeExecutor(
 ) : AgentRuntimeExecutor {
 
   private val history = mutableListOf<ApiMessage>()
+  private var restoredTurns: List<ApiMessage> = emptyList()
   private var systemInstruction: String? = null
   private var sessionConfig: AgentRuntimeConfig? = null
   private val loopJob = AtomicReference<Job?>(null)
@@ -76,7 +79,13 @@ class ApiAgentRuntimeExecutor(
   ) {
     sessionConfig = config
     systemInstruction = config.systemInstruction
-    history.clear()
+    if (config.initialMessages.isNotEmpty()) {
+      restoredTurns = toApiMessages(config.initialMessages)
+    }
+    synchronized(history) {
+      history.clear()
+      history.addAll(restoredTurns)
+    }
     val executionContext =
       ToolExecutionContext(taskId = config.taskId, actionChannel = config.actionChannel)
     for (tool in toolsProvider.getAvailableTools()) {
@@ -197,19 +206,41 @@ class ApiAgentRuntimeExecutor(
   override suspend fun resetSession(config: AgentRuntimeConfig) {
     sessionConfig = config
     systemInstruction = config.systemInstruction
-    synchronized(history) { history.clear() }
+    restoredTurns = toApiMessages(config.initialMessages)
+    synchronized(history) {
+      history.clear()
+      history.addAll(restoredTurns)
+    }
   }
 
   override fun cleanUp(onDone: () -> Unit) {
     loopJob.getAndSet(null)?.cancel()
-    scope.cancel()
+    scope.coroutineContext[Job]?.cancelChildren()
+    restoredTurns = emptyList()
     synchronized(history) { history.clear() }
     onDone()
   }
 
+  private fun toApiMessages(messages: List<Message>): List<ApiMessage> =
+    messages.mapNotNull { message ->
+      val text = message.contents.toString()
+      if (text.isEmpty()) {
+        null
+      } else if (message.role == Role.USER) {
+        ApiMessage.User(text)
+      } else {
+        ApiMessage.Assistant(text)
+      }
+    }
+
   private fun trimHistory() {
     synchronized(history) {
       while (history.size > MAX_HISTORY_MESSAGES) {
+        history.removeAt(0)
+      }
+      // Never start with a tool result whose assistant tool_calls turn was trimmed away: the
+      // OpenAI-compatible API rejects such history.
+      while (history.isNotEmpty() && history.first() is ApiMessage.ToolResult) {
         history.removeAt(0)
       }
     }

@@ -141,6 +141,8 @@ fun DownloadAndTryButton(
   modifierWhenExpanded: Modifier = Modifier,
   compact: Boolean = false,
   canShowTryIt: Boolean = true,
+  /** When true, the model is treated as usable without a local download (e.g. agent API mode). */
+  bypassDownload: Boolean = false,
   downloadButtonBackgroundColor: Color = MaterialTheme.colorScheme.surfaceContainer,
   mainDispatcher: CoroutineDispatcher = Dispatchers.Main,
 ) {
@@ -161,7 +163,8 @@ fun DownloadAndTryButton(
     (downloadStatus == ModelDownloadStatusType.NOT_DOWNLOADED ||
       downloadStatus == ModelDownloadStatusType.FAILED) &&
       model.downloadInfo.localRelativeDirPathOverride.isEmpty() &&
-      !model.autoDownloadsOnStartup
+      !model.autoDownloadsOnStartup &&
+      !bypassDownload
   val inProgress = downloadStatus == ModelDownloadStatusType.IN_PROGRESS
   val downloadSucceeded = downloadStatus == ModelDownloadStatusType.SUCCEEDED
   val isPartiallyDownloaded = downloadStatus == ModelDownloadStatusType.PARTIALLY_DOWNLOADED
