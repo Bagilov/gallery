@@ -101,6 +101,7 @@ import kotlinx.coroutines.launch
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import com.google.ai.edge.gallery.updates.UpdateInstaller
 
 private val THEME_OPTIONS = listOf(Theme.THEME_AUTO, Theme.THEME_LIGHT, Theme.THEME_DARK)
 
@@ -129,6 +130,13 @@ fun SettingsDialog(
   val updateScope = rememberCoroutineScope()
   var updateResult by remember { mutableStateOf<UpdateCheckResult?>(null) }
   var checkingUpdates by remember { mutableStateOf(false) }
+  var installingUpdate by remember { mutableStateOf(false) }
+  val updateCheckFailedTemplate = stringResource(R.string.settings_update_check_failed)
+  val updateAvailableTemplate = stringResource(R.string.settings_update_available)
+  val updateUpToDateTemplate = stringResource(R.string.settings_update_up_to_date)
+  val installPermissionText = stringResource(R.string.settings_install_permission_needed)
+  val installStartedText = stringResource(R.string.settings_install_started)
+  val installFailedTemplate = stringResource(R.string.settings_install_failed)
   LaunchedEffect(Unit) {
     updateResult = UpdateChecker.check(updateContext, BuildConfig.VERSION_NAME, force = false)
   }
@@ -187,15 +195,11 @@ fun SettingsDialog(
                   checkingUpdates = false
                   val toastText =
                     when {
-                      result.error != null ->
-                        updateContext.getString(R.string.settings_update_check_failed, result.error)
+                      result.error != null -> updateCheckFailedTemplate.format(result.error)
                       result.updateAvailable ->
-                        updateContext.getString(R.string.settings_update_available, result.latest ?: "?")
+                        updateAvailableTemplate.format(result.latest ?: "?")
                       else ->
-                        updateContext.getString(
-                          R.string.settings_update_up_to_date,
-                          result.latest ?: result.current,
-                        )
+                        updateUpToDateTemplate.format(result.latest ?: result.current)
                     }
                   android.widget.Toast.makeText(updateContext, toastText, android.widget.Toast.LENGTH_SHORT)
                     .show()
@@ -229,6 +233,66 @@ fun SettingsDialog(
                 ),
                 style = labelSmallNarrow,
               )
+              result.release?.takeIf { it.apkUrl != null }?.let { release ->
+                TextButton(
+                  enabled = !installingUpdate,
+                  onClick = {
+                    updateScope.launch {
+                      if (!UpdateInstaller.canInstall(updateContext)) {
+                        UpdateInstaller.openInstallPermissionSettings(updateContext)
+                        android.widget.Toast.makeText(
+                            updateContext,
+                            installPermissionText,
+                            android.widget.Toast.LENGTH_LONG,
+                          )
+                          .show()
+                        return@launch
+                      }
+                      installingUpdate = true
+                      val outcome = runCatching { UpdateInstaller.download(updateContext, release) }
+                      installingUpdate = false
+                      outcome.fold(
+                        onSuccess = { apk ->
+                          android.widget.Toast.makeText(
+                              updateContext,
+                              installStartedText,
+                              android.widget.Toast.LENGTH_LONG,
+                            )
+                            .show()
+                          runCatching { UpdateInstaller.install(updateContext, apk) }
+                            .onFailure { e ->
+                              android.widget.Toast.makeText(
+                                  updateContext,
+                                  installFailedTemplate.format(e.message ?: e.javaClass.simpleName),
+                                  android.widget.Toast.LENGTH_LONG,
+                                )
+                                .show()
+                            }
+                        },
+                        onFailure = { e ->
+                          android.widget.Toast.makeText(
+                              updateContext,
+                              installFailedTemplate.format(e.message ?: e.javaClass.simpleName),
+                              android.widget.Toast.LENGTH_LONG,
+                            )
+                            .show()
+                        },
+                      )
+                    }
+                  },
+                ) {
+                  if (installingUpdate) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Spacer(modifier = Modifier.width(8.dp))
+                  }
+                  Text(
+                    stringResource(
+                      if (installingUpdate) R.string.settings_downloading
+                      else R.string.settings_download_install
+                    )
+                  )
+                }
+              }
               result.release?.pageUrl?.takeIf { it.isNotEmpty() }?.let { url ->
                 ClickableLink(
                   url = url,

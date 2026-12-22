@@ -64,6 +64,31 @@ class GitHubReleaseTest {
   }
 
   @Test
+  fun parseReleases_picks_apk_asset() {
+    val json =
+      """
+      [
+        {"tag_name":"v1.3.0","name":"1.3.0","prerelease":false,"html_url":"u1",
+         "assets":[{"name":"notes.txt","browser_download_url":"t"},
+                   {"name":"gallery-1.3.0.apk","browser_download_url":"https://dl/apk"}]}
+      ]
+      """
+        .trimIndent()
+    val release = parseReleases(json).single()
+    assertEquals("https://dl/apk", release.apkUrl)
+    assertEquals("gallery-1.3.0.apk", release.apkName)
+  }
+
+  @Test
+  fun parseReleases_apk_fields_are_null_without_asset() {
+    val json =
+      """[{"tag_name":"v1.3.0","name":"1.3.0","prerelease":false,"html_url":"u1","assets":[]}]"""
+    val release = parseReleases(json).single()
+    assertNull(release.apkUrl)
+    assertNull(release.apkName)
+  }
+
+  @Test
   fun selectUpdate_returns_null_when_current_is_latest() {
     val releases = listOf(ReleaseInfo("1.2.1", "v1.2.1", "1.2.1", false, "u"))
     assertNull(selectUpdate("1.2.1", releases))

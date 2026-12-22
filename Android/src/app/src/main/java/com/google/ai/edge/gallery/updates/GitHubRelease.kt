@@ -25,6 +25,10 @@ data class ReleaseInfo(
   val name: String,
   val prerelease: Boolean,
   val pageUrl: String,
+  /** Direct download URL of the `.apk` asset attached to the release, when present. */
+  val apkUrl: String? = null,
+  /** File name of the APK asset. */
+  val apkName: String? = null,
 )
 
 data class ParsedVersion(
@@ -76,12 +80,23 @@ fun parseReleases(json: String): List<ReleaseInfo> =
       val obj = element.asJsonObject
       val tag = obj.get("tag_name")?.takeIf { it.isJsonPrimitive }?.asString ?: return@mapNotNull null
       val version = normalizeVersion(tag) ?: return@mapNotNull null
+      val apkAsset =
+        runCatching {
+            obj.getAsJsonArray("assets").map { it.asJsonObject }.firstOrNull { asset ->
+              asset.get("name")?.takeIf { it.isJsonPrimitive }?.asString
+                ?.endsWith(".apk", ignoreCase = true) == true
+            }
+          }
+          .getOrNull()
       ReleaseInfo(
         version = version,
         tag = tag,
         name = obj.get("name")?.takeIf { it.isJsonPrimitive }?.asString ?: tag,
         prerelease = obj.get("prerelease")?.takeIf { it.isJsonPrimitive }?.asBoolean ?: false,
         pageUrl = obj.get("html_url")?.takeIf { it.isJsonPrimitive }?.asString ?: "",
+        apkUrl =
+          apkAsset?.get("browser_download_url")?.takeIf { it.isJsonPrimitive }?.asString,
+        apkName = apkAsset?.get("name")?.takeIf { it.isJsonPrimitive }?.asString,
       )
     }
   }.getOrDefault(emptyList())

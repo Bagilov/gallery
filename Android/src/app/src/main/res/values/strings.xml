@@ -1378,5 +1378,10 @@
   <string name="settings_update_release_link" translatable="true" description="Link opening the GitHub release page of the new version.">Open release page</string>
   <string name="settings_update_check_failed" translatable="true" description="Shown when the GitHub update check failed.">Update check failed: %1$s</string>
   <string name="settings_update_checked_at" translatable="true" description="Shows when the last update check ran.">Checked at %1$s</string>
+  <string name="settings_download_install" translatable="true" description="Button that downloads the new release APK and opens the system installer.">Download &amp; install</string>
+  <string name="settings_downloading" translatable="true" description="Shown while the update APK is downloading.">Downloading…</string>
+  <string name="settings_install_permission_needed" translatable="true" description="Toast when the app is not allowed to install unknown apps yet.">Allow installing unknown apps for AI Agent, then tap again</string>
+  <string name="settings_install_started" translatable="true" description="Toast after the update APK was downloaded and the system installer was opened.">Downloaded; confirm installation in the system dialog</string>
+  <string name="settings_install_failed" translatable="true" description="Toast/error when downloading or opening the update installer failed.">Update failed: %1$s</string>
 
 </resources>
