@@ -84,6 +84,7 @@ import com.google.ai.edge.gallery.ui.modelmanager.ModelManager
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.ui.actions.ActionsScreen
 import com.google.ai.edge.gallery.ui.aigallery.AiGalleryScreen
+import com.google.ai.edge.gallery.ui.filesearch.FileSearchScreen
 import com.google.ai.edge.gallery.ui.aigallery.DuplicatesScreen
 import com.google.ai.edge.gallery.ui.applets.AppletsScreen
 import com.google.ai.edge.gallery.ui.notifications.NotificationsScreen
@@ -101,6 +102,7 @@ private const val ROUTE_NOTIFICATIONS = "notifications"
 private const val ROUTE_ACTIONS = "actions"
 private const val ROUTE_APPLETS = "applets"
 private const val ROUTE_AI_GALLERY = "ai_gallery"
+private const val ROUTE_FILE_SEARCH = "file_search"
 private const val ROUTE_DUPLICATES = "duplicates"
 private const val ENTER_ANIMATION_DURATION_MS = 500
 private val ENTER_ANIMATION_EASING = EaseOutExpo
@@ -215,6 +217,7 @@ fun GalleryNavHost(
         onActionsClicked = { navController.navigate(ROUTE_ACTIONS) },
         onAppletsClicked = { navController.navigate(ROUTE_APPLETS) },
         onAiGalleryClicked = { navController.navigate(ROUTE_AI_GALLERY) },
+        onFileSearchClicked = { navController.navigate(ROUTE_FILE_SEARCH) },
         onOpenModelChat = { task, model ->
           navController.navigate("$ROUTE_MODEL/${task.id}/${model.name}")
         },
@@ -445,6 +448,15 @@ fun GalleryNavHost(
         navigateUp = { navController.navigateUp() },
         onOpenDuplicates = { navController.navigate(ROUTE_DUPLICATES) },
       )
+    }
+
+    // Smart file search page (texts, notes and OCR-recognized scans).
+    composable(
+      route = ROUTE_FILE_SEARCH,
+      enterTransition = { slideUpEnter() },
+      exitTransition = { slideDownExit() },
+    ) {
+      FileSearchScreen(navigateUp = { navController.navigateUp() })
     }
 
     // Duplicate cleanup page (exact + similar by cosine threshold, AI recommendation).

@@ -1416,4 +1416,50 @@
   <string name="dupes_opt_resolution" translatable="true" description="Option: prefer higher resolution when choosing what to keep.">Resolution</string>
   <string name="dupes_opt_size" translatable="true" description="Option: prefer larger file size when choosing what to keep.">Larger file</string>
 
+  <string name="file_search_title" translatable="true" description="Title of the smart file search screen.">Smart file search</string>
+  <string name="file_search_hint" translatable="true" description="Placeholder of the smart file search field.">Search texts, notes and scans by meaning…</string>
+  <string name="drawer_file_search_label" translatable="true" description="Drawer item label for smart file search.">File search</string>
+  <string name="drawer_file_search_description" translatable="true" description="Drawer item description for smart file search.">Find texts, notes and scans</string>
+  <string name="file_search_kind_all" translatable="true" description="Kind filter: all documents.">All</string>
+  <string name="file_search_kind_notes" translatable="true" description="Kind filter: notes.">Notes</string>
+  <string name="file_search_kind_texts" translatable="true" description="Kind filter: text files.">Texts</string>
+  <string name="file_search_kind_scans" translatable="true" description="Kind filter: scans (PDF/images with OCR).">Scans</string>
+  <string name="file_search_index" translatable="true" description="Button to start indexing files.">Index</string>
+  <string name="file_search_index_new" translatable="true" description="Overflow action: index new files and scans.">Index new files</string>
+  <string name="file_search_index_texts" translatable="true" description="Overflow action: index text files only.">Index texts only</string>
+  <string name="file_search_index_all" translatable="true" description="Overflow action: reindex everything.">Reindex all</string>
+  <string name="file_search_stop" translatable="true" description="Stop the running indexing job.">Stop</string>
+  <string name="file_search_new_note" translatable="true" description="Overflow action: create a note.">New note</string>
+  <string name="file_search_grant" translatable="true" description="Button opening all-files access settings.">Grant access</string>
+  <string name="file_search_grant_hint" translatable="true" description="Shown when all-files access is not granted.">Only agent files and notes are indexed. Grant all files access to search Documents and Downloads.</string>
+  <string name="file_search_embedder_missing" translatable="true" description="Shown when the embedding model is not downloaded.">Download EmbeddingGemma-2 in Models to enable smart search.</string>
+  <string name="file_search_stats" translatable="true" description="Index statistics line: docs, chunks and source counts.">Indexed %1$d docs · %2$d chunks · sources: %3$d texts, %4$d PDFs, %5$d images</string>
+  <string name="file_search_indexing" translatable="true" description="Indexing progress line.">Indexing %1$d/%2$d · OCR %3$d</string>
+  <string name="file_search_empty_index" translatable="true" description="Empty state before indexing.">No indexed documents yet. Use ⋮ → Index files, or create a note.</string>
+  <string name="file_search_no_matches" translatable="true" description="Empty search result state.">No matches</string>
+  <string name="file_search_note_title" translatable="true" description="New note dialog: title field.">Title</string>
+  <string name="file_search_note_text" translatable="true" description="New note dialog: text field.">Note text</string>
+  <string name="file_search_save" translatable="true" description="Save note.">Save</string>
+  <string name="file_search_cancel" translatable="true" description="Cancel dialog.">Cancel</string>
+  <string name="file_search_close" translatable="true" description="Close document dialog.">Close</string>
+  <string name="file_search_kind_note" translatable="true" description="Document kind badge: note.">Note</string>
+  <string name="file_search_kind_text" translatable="true" description="Document kind badge: text file.">Text</string>
+  <string name="file_search_kind_scan" translatable="true" description="Document kind badge: scan.">Scan</string>
+  <string name="file_search_source_sandbox" translatable="true" description="Document source: agent sandbox files.">Agent files</string>
+  <string name="file_search_source_documents" translatable="true" description="Document source: shared Documents folder.">Documents</string>
+  <string name="file_search_source_download" translatable="true" description="Document source: shared Download folder.">Downloads</string>
+  <string name="file_search_source_media" translatable="true" description="Document source: photos from the gallery.">Photos</string>
+  <string name="file_search_source_notes" translatable="true" description="Document source: notes.">Notes</string>
+  <string name="text_photos_select_all" translatable="true" description="Select all photo candidates.">Select all</string>
+  <string name="text_photos_review_title" translatable="true" description="Dialog title: review detected text-like photos.">Photos containing text</string>
+  <string name="text_photos_review_hint" translatable="true" description="Hint in the photo OCR review dialog.">Select photos to recognize and add to text search. Recognition runs in the background.</string>
+  <string name="text_photos_recognize_selected" translatable="true" description="Recognize selected photos button.">Recognize (%1$d)</string>
+  <string name="text_photos_dismiss_selected" translatable="true" description="Dismiss selected photo candidates.">Dismiss selected</string>
+  <string name="text_photos_card_title" translatable="true" description="Suggestion card title in file search.">Photos containing text</string>
+  <string name="text_photos_card_body" translatable="true" description="Suggestion card body with candidate count.">%1$d photos may contain documents, screenshots or handwritten notes</string>
+  <string name="text_photos_review" translatable="true" description="Review detected photo candidates.">Review</string>
+  <string name="text_photos_dismiss" translatable="true" description="Dismiss all photo candidates.">Dismiss</string>
+  <string name="ai_gallery_extract_photos" translatable="true" description="AI Gallery overflow action: extract text from photos.">Extract text from photos (%1$d)</string>
+  <string name="ai_gallery_extract_text" translatable="true" description="AI Gallery photo detail action: recognize text.">Extract text</string>
+  <string name="ai_gallery_extract_started" translatable="true" description="Toast after starting OCR from AI Gallery.">Recognizing text in the background…</string>
 </resources>

@@ -64,6 +64,7 @@ import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Flag
+import androidx.compose.material.icons.rounded.ManageSearch
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.AlertDialog
@@ -178,6 +179,7 @@ fun HomeScreen(
   onActionsClicked: () -> Unit,
   onAppletsClicked: () -> Unit,
   onAiGalleryClicked: () -> Unit,
+  onFileSearchClicked: () -> Unit,
   onOpenModelChat: (Task, Model) -> Unit,
   enableAnimation: Boolean,
   modifier: Modifier = Modifier,
@@ -432,6 +434,31 @@ fun HomeScreen(
                         )
                     ),
                 )
+              }
+              Spacer(modifier = Modifier.height(16.dp))
+              Row(modifier = Modifier.fillMaxWidth()) {
+                SquareDrawerItem(
+                  label = stringResource(R.string.drawer_file_search_label),
+                  description = stringResource(R.string.drawer_file_search_description),
+                  icon = Icons.Rounded.ManageSearch,
+                  onClick = {
+                    scope.launch { drawerState.close() }
+                    scope.launch {
+                      delay(50)
+                      onFileSearchClicked()
+                    }
+                  },
+                  modifier = Modifier.weight(1f),
+                  iconBrush =
+                    linearGradient(
+                      colors =
+                        listOf(
+                          MaterialTheme.customColors.taskBgGradientColors[1][0],
+                          MaterialTheme.customColors.taskBgGradientColors[1][1],
+                        )
+                    ),
+                )
+                Spacer(modifier = Modifier.weight(1f))
               }
               val drawerCategories =
                 sortedCategories.mapNotNull { category ->

@@ -21,6 +21,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.net.Uri
+import android.widget.Toast
 import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -44,8 +45,11 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.CenterAlignedTopAppBar
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
@@ -75,6 +79,10 @@ import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.services.rag.MediaIndexJob
 import com.google.ai.edge.gallery.services.rag.MediaRagService
 import com.google.ai.edge.gallery.services.rag.RagItem
+import com.google.ai.edge.gallery.services.textrag.TextIndexJob
+import com.google.ai.edge.gallery.services.textrag.TextMediaOcrJob
+import com.google.ai.edge.gallery.services.textrag.TextMediaDetector
+import com.google.ai.edge.gallery.ui.filesearch.MediaTextCandidatesDialog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
@@ -90,6 +98,7 @@ import kotlinx.coroutines.withContext
 fun AiGalleryScreen(navigateUp: () -> Unit, onOpenDuplicates: () -> Unit = {}) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
+  val extractStartedMessage = stringResource(R.string.ai_gallery_extract_started)
   var hasPermission by remember {
     mutableStateOf(
       ContextCompat.checkSelfPermission(context, Manifest.permission.READ_MEDIA_IMAGES) ==
@@ -113,6 +122,9 @@ fun AiGalleryScreen(navigateUp: () -> Unit, onOpenDuplicates: () -> Unit = {}) {
   var indexingStatus by remember { mutableStateOf(MediaIndexJob.status()) }
   var indexRunning by remember { mutableStateOf(false) }
   var detail by remember { mutableStateOf<RagItem?>(null) }
+  var menuOpen by remember { mutableStateOf(false) }
+  var textCandidates by remember { mutableStateOf(listOf<TextMediaDetector.Candidate>()) }
+  var showTextCandidates by remember { mutableStateOf(false) }
 
   fun reload() {
     scope.launch {
@@ -125,14 +137,22 @@ fun AiGalleryScreen(navigateUp: () -> Unit, onOpenDuplicates: () -> Unit = {}) {
       loading = false
     }
   }
-  LaunchedEffect(hasPermission) { if (hasPermission) reload() }
+  LaunchedEffect(hasPermission) {
+    if (hasPermission) {
+      reload()
+      textCandidates = TextMediaDetector.refresh(context)
+    }
+  }
   LaunchedEffect(indexRunning) {
     while (indexRunning) {
       delay(1000)
       indexingStatus = MediaIndexJob.status()
       if (!indexingStatus.contains("running=true")) indexRunning = false
     }
-    if (!indexRunning) reload()
+    if (!indexRunning) {
+      reload()
+      textCandidates = TextMediaDetector.refresh(context, force = true)
+    }
   }
 
   Scaffold(
@@ -148,18 +168,48 @@ fun AiGalleryScreen(navigateUp: () -> Unit, onOpenDuplicates: () -> Unit = {}) {
           }
         },
         actions = {
-          TextButton(onClick = onOpenDuplicates) { Text(stringResource(R.string.dupes_open)) }
-          TextButton(
-            onClick = {
-              scope.launch {
-                MediaIndexJob.start(context, MediaRagService.MediaFilter(videos = true))
-                indexingStatus = MediaIndexJob.status()
-                indexRunning = true
-              }
-            },
-            enabled = !indexRunning,
-          ) {
-            Text(stringResource(if (indexRunning) R.string.ai_gallery_indexing else R.string.ai_gallery_index))
+          Box {
+            IconButton(onClick = { menuOpen = true }) {
+              Icon(
+                Icons.Rounded.MoreVert,
+                contentDescription = stringResource(R.string.dupes_more_options),
+              )
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+              DropdownMenuItem(
+                text = { Text(stringResource(R.string.dupes_open)) },
+                onClick = {
+                  menuOpen = false
+                  onOpenDuplicates()
+                },
+              )
+              DropdownMenuItem(
+                text = {
+                  Text(
+                    stringResource(
+                      if (indexRunning) R.string.ai_gallery_indexing else R.string.ai_gallery_index
+                    )
+                  )
+                },
+                enabled = !indexRunning,
+                onClick = {
+                  menuOpen = false
+                  scope.launch {
+                    MediaIndexJob.start(context, MediaRagService.MediaFilter(videos = true))
+                    indexingStatus = MediaIndexJob.status()
+                    indexRunning = true
+                  }
+                },
+              )
+              DropdownMenuItem(
+                text = { Text(stringResource(R.string.ai_gallery_extract_photos, textCandidates.size)) },
+                enabled = textCandidates.isNotEmpty(),
+                onClick = {
+                  menuOpen = false
+                  showTextCandidates = true
+                },
+              )
+            }
           }
         },
       )
@@ -273,6 +323,26 @@ fun AiGalleryScreen(navigateUp: () -> Unit, onOpenDuplicates: () -> Unit = {}) {
             style = MaterialTheme.typography.labelSmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
           )
+          if (item.kind == "image") {
+            TextButton(
+              onClick = {
+                detail = null
+                scope.launch {
+                  val outcome = TextMediaOcrJob.start(context, listOf(item.id))
+                  val message =
+                    if (outcome.startsWith("succeeded")) {
+                      extractStartedMessage
+                    } else {
+                      outcome
+                    }
+                  Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+                  textCandidates = TextMediaDetector.refresh(context, force = true)
+                }
+              }
+            ) {
+              Text(stringResource(R.string.ai_gallery_extract_text))
+            }
+          }
         }
       },
       confirmButton = {
@@ -294,6 +364,31 @@ fun AiGalleryScreen(navigateUp: () -> Unit, onOpenDuplicates: () -> Unit = {}) {
       },
       dismissButton = {
         TextButton(onClick = { detail = null }) { Text(stringResource(R.string.close)) }
+      },
+    )
+  }
+
+  if (showTextCandidates && textCandidates.isNotEmpty()) {
+    MediaTextCandidatesDialog(
+      candidates = textCandidates,
+      onClose = { showTextCandidates = false },
+      onRecognize = { ids ->
+        showTextCandidates = false
+        scope.launch {
+          val outcome = TextMediaOcrJob.start(context, ids)
+          val message =
+            if (outcome.startsWith("succeeded")) {
+              extractStartedMessage
+            } else {
+              outcome
+            }
+          Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
+          textCandidates = TextMediaDetector.refresh(context, force = true)
+        }
+      },
+      onDismissSelected = { ids ->
+        TextMediaDetector.dismiss(context, ids)
+        scope.launch { textCandidates = TextMediaDetector.refresh(context, force = true) }
       },
     )
   }
