@@ -128,6 +128,15 @@ enum class IntentAction(val action: String) {
   MEDIA_TAG("media_tag"),
   MEDIA_AUTO_TAG("media_auto_tag"),
   MEDIA_LIST("media_list"),
+  TEXT_LIBRARY("text_library"),
+  TEXT_INDEX("text_index"),
+  TEXT_INDEX_STATUS("text_index_status"),
+  TEXT_INDEX_STOP("text_index_stop"),
+  TEXT_SEARCH("text_search"),
+  TEXT_NOTE("text_note"),
+  TEXT_TAG("text_tag"),
+  TEXT_LIST("text_list"),
+  TEXT_GET("text_get"),
   INSTALL_APPLET("install_applet"),
   SCHEDULE_APPLET("schedule_applet"),
   SET_VOLUME("set_volume");
@@ -198,6 +207,8 @@ object IntentHandler {
       "describe_photo",
       "media_index",
       "media_auto_tag",
+      "text_index",
+      "text_note",
       "python_run",
       "python_pip",
       "install_applet",
@@ -209,6 +220,8 @@ object IntentHandler {
     when (action) {
       "media_index" -> "Индексация фото и видео…"
       "media_auto_tag" -> "Авто-тегирование медиа…"
+      "text_index" -> "Индексация текстов и сканов…"
+      "text_note" -> "Сохранение заметки…"
       "describe_photo" -> "Описание фото…"
       "python_run", "python_pip" -> "Выполнение Python…"
       "install_applet", "run_applet" -> "Работа с апплетом…"
@@ -365,6 +378,15 @@ object IntentHandler {
       IntentAction.MEDIA_TAG -> MediaRagIntents.tag(context, parameters)
       IntentAction.MEDIA_AUTO_TAG -> MediaRagIntents.autoTag(context, parameters, requestPermission)
       IntentAction.MEDIA_LIST -> MediaRagIntents.list(context, parameters)
+      IntentAction.TEXT_LIBRARY -> TextRagIntents.library(context, parameters)
+      IntentAction.TEXT_INDEX -> TextRagIntents.index(context, parameters)
+      IntentAction.TEXT_INDEX_STATUS -> TextRagIntents.indexStatus()
+      IntentAction.TEXT_INDEX_STOP -> TextRagIntents.indexStop(context)
+      IntentAction.TEXT_SEARCH -> TextRagIntents.search(context, parameters)
+      IntentAction.TEXT_NOTE -> TextRagIntents.note(context, parameters)
+      IntentAction.TEXT_TAG -> TextRagIntents.tag(context, parameters)
+      IntentAction.TEXT_LIST -> TextRagIntents.list(context, parameters)
+      IntentAction.TEXT_GET -> TextRagIntents.get(context, parameters)
       IntentAction.INSTALL_APPLET -> AppletBridge.installApplet(context, parameters)
       IntentAction.SCHEDULE_APPLET -> AppletBridge.scheduleApplet(context, parameters)
       null -> "failed"

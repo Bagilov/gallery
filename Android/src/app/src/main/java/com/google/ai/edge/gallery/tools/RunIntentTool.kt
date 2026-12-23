@@ -42,7 +42,9 @@ internal const val RUN_INTENT_INTENT_PARAM_DESCRIPTION =
     "list_scheduled_notifications, cancel_scheduled_notification, list_skills, save_skill, " +
     "rollback_skill, improvement_status, commit_improvement, rollback_improvement, " +
     "python_info, python_run, python_pip, describe_photo, media_index, media_search, media_tag, " +
-    "media_auto_tag, media_list, media_library, media_index, media_index_status, media_index_stop. " +
+    "media_auto_tag, media_list, media_library, media_index, media_index_status, media_index_stop, " +
+    "text_library, text_index, text_index_status, text_index_stop, text_search, text_note, " +
+    "text_tag, text_list, text_get. " +
     "App control intents (open other apps via deep links, no accessibility needed): " +
     "navigate_to, open_app, dial_phone, open_url, search_web, play_media, set_volume. " +
     "Applet intents (Applet runtime tech.bagilov.applet, headless ContentProvider API): " +
@@ -130,6 +132,22 @@ internal const val RUN_INTENT_PARAMETERS_PARAM_DESCRIPTION =
     "media_index runs at background thread priority with adaptive pauses (350 ms when the app is " +
     "open, 20 ms in background, 1.2 s when the phone is warm or battery < 15%) so it does not lag " +
     "the phone. " +
+    "Text/notes/scans RAG (same principle, separate index text_rag.db): text_library {} returns " +
+    "counts of indexable text files, PDFs/images (scans), notes and indexed docs/chunks, whether " +
+    "all-files access and the embedder/OCR are ready. text_index {\"folder\":\"\",\"scans\":true," +
+    "\"text\":true,\"force\":false,\"max_pages\":4} starts a BACKGROUND job that reads text files " +
+    "(txt/md/code/docx) and OCRs scans (PDF pages and images, offline Tesseract rus+eng) in the " +
+    "agent sandbox and in Documents/Download (when all-files access is granted), chunks them, " +
+    "embeds with EmbeddingGemma-2 and skips unchanged/duplicate content; poll text_index_status {} " +
+    "and stop with text_index_stop {}; narrow with folder (path substring) or max_pages. " +
+    "text_search {\"query\":\"...\",\"top_k\":5,\"tag\":\"\",\"kind\":\"\"} searches indexed " +
+    "notes/texts/scans by meaning and returns the best matching chunk per document with id, kind, " +
+    "title, score, tags and snippet; text_get {\"id\":\"...\",\"max_chars\":6000} returns the full " +
+    "stored text of a document (OCR text for scans) to answer questions from it. text_note " +
+    "{\"title\":\"...\",\"text\":\"...\",\"tags\":[\"\"],\"id\":\"\"} creates or updates a note " +
+    "and indexes it immediately (add \"delete\":true with id to remove one); text_tag " +
+    "{\"id\":\"...\",\"tags\":[\"\"],\"append\":false}; text_list {\"tag\":\"\",\"kind\":\"\"," +
+    "\"limit\":20}. " +
     "rollback_skill on regression. Every save_skill starts an improvement transaction " +
     "(baseline snapshot -> observe): improvement_status {} shows it; after " +
     "3 consecutive failed actions it rolls back automatically, after 5 successful actions it " +
