@@ -117,7 +117,9 @@ internal const val RUN_INTENT_PARAMETERS_PARAM_DESCRIPTION =
     "media_tag {\"id\":\"img_123\",\"tags\":[\"beach\",\"sunset\"],\"append\":false} sets tags; " +
     "media_auto_tag {\"ids\":[],\"limit\":5} asks the local vision Gemma model to caption and tag " +
     "untagged (or given) items; media_list {\"tag\":\"beach\",\"limit\":20} lists indexed items. " +
-    "First media_index may take a while (≈1-2 s per item on CPU). " +
+    "media_index processes at most ~40 s per call (then reports remaining — call it again to " +
+    "continue; limit ≤ 200), runs at background thread priority with adaptive pauses (stronger when " +
+    "the app is open, the phone is warm or battery is low) so it does not lag the phone. " +
     "rollback_skill on regression. Every save_skill starts an improvement transaction " +
     "(baseline snapshot -> observe): improvement_status {} shows it; after " +
     "3 consecutive failed actions it rolls back automatically, after 5 successful actions it " +

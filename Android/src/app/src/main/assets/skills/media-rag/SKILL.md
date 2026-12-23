@@ -13,8 +13,10 @@ between chats.
 1. **Index** — `media_index {"limit": 100, "videos": true}`: takes the newest photos and videos from
    MediaStore, embeds a 512px thumbnail of each with EmbeddingGemma-2 (CPU, dim 768) and stores it
    with metadata (title, date, uri). Already indexed items are skipped unless `force: true`.
-   `limit` ≤ 500; first run needs the photo/video permission (asked automatically) and takes about
-   1–2 s per item.
+   `limit` ≤ 200; first run needs the photo/video permission (asked automatically). Each call has
+   a soft ~40 s budget and runs at background priority with adaptive pauses (350 ms while the app is
+   visible, 20 ms in background, 1.2 s when the phone is warm or battery < 15%), so the phone stays
+   responsive; the result reports `remaining≈N` — call `media_index` again to continue.
 2. **Search** — `media_search {"query": "sunset on the beach", "top_k": 5}`: embeds the text query
    with the same model and returns the closest items by cosine similarity
    (`- img_123 | image | "title" | score=0.83 | tags=[...] | uri=content://...`). Optional `"tag"`

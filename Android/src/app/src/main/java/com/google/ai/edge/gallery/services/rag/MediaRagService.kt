@@ -16,8 +16,13 @@
 
 package com.google.ai.edge.gallery.services.rag
 
+import android.app.ActivityManager
 import android.content.ContentUris
 import android.content.Context
+import android.os.BatteryManager
+import android.os.PowerManager
+import android.os.Process
+import android.os.SystemClock
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
@@ -33,6 +38,7 @@ import java.io.ByteArrayOutputStream
 import java.io.File
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withContext
 
 /**
@@ -43,7 +49,14 @@ import kotlinx.coroutines.withContext
 object MediaRagService {
   private const val TAG = "AGMediaRag"
   private const val THUMB_SIZE = 512
-  private const val MAX_LIMIT = 500
+  private const val MAX_LIMIT = 200
+  // Soft budget per media_index call so one tool call cannot block the phone for minutes.
+  private const val INDEX_BUDGET_MS = 40_000L
+  // Adaptive pause between items: heavier when the user is in the app or the device is warm/low.
+  private const val IDLE_FOREGROUND_MS = 350L
+  private const val IDLE_BACKGROUND_MS = 20L
+  private const val IDLE_THROTTLED_MS = 1_200L
+  private const val MAX_AUTO_TAG = 5
   private const val TAG_PROMPT =
     "Кратко опиши, что на фото, и придумай 3-5 коротких тегов (на языке пользователя). " +
       "Формат ответа строго две строки: первая — теги через запятую, вторая — описание в одном предложении."
@@ -84,42 +97,96 @@ object MediaRagService {
     var indexed = 0
     var skipped = 0
     var failed = 0
-    for (entry in entries) {
-      val existing = store.get(entry.id)
-      if (!force && existing != null && existing.dateMs == entry.dateMs) {
-        skipped++
-        continue
-      }
-      try {
-        val bytes = withContext(Dispatchers.IO) { loadJpegBytes(context, entry.uri) } ?: run {
-          failed++
-          null
-        } ?: continue
-        val embedding = withContext(Dispatchers.IO) { emb.generateImageEmbedding(bytes) }
-        if (embedding == null || embedding.isEmpty()) {
-          failed++
+    var processed = 0
+    var remaining = 0
+    val startedAt = SystemClock.elapsedRealtime()
+    val throttled = deviceThrottled(context)
+    val oldPriority = Process.getThreadPriority(Process.myTid())
+    Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+    try {
+      for ((i, entry) in entries.withIndex()) {
+        // Stop at the time budget after at least one item; the caller continues on the next call.
+        if (processed > 0 && SystemClock.elapsedRealtime() - startedAt >= INDEX_BUDGET_MS) {
+          remaining = entries.size - i
+          break
+        }
+        processed++
+        val existing = store.get(entry.id)
+        if (!force && existing != null && existing.dateMs == entry.dateMs) {
+          skipped++
+          delay(BACKGROUND_PACE_MS)
           continue
         }
-        store.upsert(
-          RagItem(
-            id = entry.id,
-            uri = entry.uri.toString(),
-            kind = entry.kind,
-            title = entry.title,
-            dateMs = entry.dateMs,
-            description = existing?.description.orEmpty(),
-            tags = existing?.tags.orEmpty(),
-            embedding = embedding,
-            updatedMs = System.currentTimeMillis(),
+        try {
+          val bytes = withContext(Dispatchers.IO) { loadJpegBytes(context, entry.uri) } ?: run {
+            failed++
+            null
+          } ?: continue
+          val embedding = withContext(Dispatchers.IO) { emb.generateImageEmbedding(bytes) }
+          if (embedding == null || embedding.isEmpty()) {
+            failed++
+            continue
+          }
+          store.upsert(
+            RagItem(
+              id = entry.id,
+              uri = entry.uri.toString(),
+              kind = entry.kind,
+              title = entry.title,
+              dateMs = entry.dateMs,
+              description = existing?.description.orEmpty(),
+              tags = existing?.tags.orEmpty(),
+              embedding = embedding,
+              updatedMs = System.currentTimeMillis(),
+            )
           )
-        )
-        indexed++
-      } catch (e: Exception) {
-        Log.w(TAG, "indexing ${entry.id} failed", e)
-        failed++
+          indexed++
+        } catch (e: Exception) {
+          Log.w(TAG, "indexing ${entry.id} failed", e)
+          failed++
+        }
+        // Dynamic pacing: yield to the user when the app is in the foreground or when the device
+        // is warm / battery is low, so indexing never makes the phone feel laggy.
+        delay(idlePauseMs(context, throttled))
       }
+    } finally {
+      Process.setThreadPriority(oldPriority)
     }
-    return "succeeded: indexed=$indexed skipped=$skipped failed=$failed total=${store.count()}"
+    val suffix =
+      if (remaining > 0) "; remaining≈$remaining — call media_index again to continue" else ""
+    return "succeeded: indexed=$indexed skipped=$skipped failed=$failed total=${store.count()}$suffix"
+  }
+
+  private const val BACKGROUND_PACE_MS = 30L
+
+  /** Pause between items based on foreground state and device condition (thermal / battery). */
+  private fun idlePauseMs(context: Context, throttled: Boolean): Long =
+    when {
+      throttled -> IDLE_THROTTLED_MS
+      isAppForeground() -> IDLE_FOREGROUND_MS
+      else -> IDLE_BACKGROUND_MS
+    }
+
+  private fun isAppForeground(): Boolean {
+    return try {
+      val info = ActivityManager.RunningAppProcessInfo()
+      ActivityManager.getMyMemoryState(info)
+      info.importance <= ActivityManager.RunningAppProcessInfo.IMPORTANCE_FOREGROUND_SERVICE
+    } catch (e: Exception) {
+      true
+    }
+  }
+
+  private fun deviceThrottled(context: Context): Boolean {
+    return try {
+      val pm = context.getSystemService(PowerManager::class.java)
+      val thermal = pm?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE
+      val bm = context.getSystemService(BatteryManager::class.java)
+      val battery = bm?.getIntProperty(BatteryManager.BATTERY_PROPERTY_CAPACITY) ?: 100
+      thermal >= PowerManager.THERMAL_STATUS_MODERATE || battery in 1..15
+    } catch (e: Exception) {
+      false
+    }
   }
 
   /** Semantic search over the indexed media; optional exact [tag] filter. */
@@ -156,7 +223,7 @@ object MediaRagService {
   /** Auto-tags items (given [ids], otherwise untagged ones) using the local vision model. */
   suspend fun autoTag(context: Context, ids: List<String>, limit: Int): String {
     val store = RagStore(context)
-    val max = limit.coerceIn(1, 20)
+    val max = limit.coerceIn(1, MAX_AUTO_TAG)
     val targets =
       if (ids.isNotEmpty()) {
         ids.mapNotNull { store.get(it) }.take(max)
@@ -184,6 +251,8 @@ object MediaRagService {
       }
       store.updateDescriptionAndTags(item.id, description, tags, System.currentTimeMillis())
       done++
+      // Pause between vision calls so the device stays responsive for the user.
+      delay(idlePauseMs(context, deviceThrottled(context)))
     }
     return "succeeded: auto-tagged=$done failed=$failed"
   }
