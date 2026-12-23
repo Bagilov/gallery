@@ -184,6 +184,11 @@
 
         <!-- Receives Termux RUN_COMMAND results for Python self-improvement harnesses. -->
         <service
+            android:name=".services.AgentBackgroundService"
+            android:exported="false"
+            android:foregroundServiceType="dataSync" />
+
+        <service
             android:name=".tools.openai.TermuxResultService"
             android:exported="false" />
 

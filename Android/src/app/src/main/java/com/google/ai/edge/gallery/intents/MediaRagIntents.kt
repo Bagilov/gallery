@@ -1,0 +1,113 @@
+/*
+ * Copyright 2026 Google LLC
+ *
+ * Licensed under the Apache License, Version 2.0 (the "License");
+ * you may not use this file except in compliance with the License.
+ * You may obtain a copy of the License at
+ *
+ *     http://www.apache.org/licenses/LICENSE-2.0
+ *
+ * Unless required by applicable law or agreed to in writing, software
+ * distributed under the License is distributed on an "AS IS" BASIS,
+ * WITHOUT WARRANTIES OR CONDITIONS OF ANY KIND, either express or implied.
+ * See the License for the specific language governing permissions and
+ * limitations under the License.
+ */
+
+package com.google.ai.edge.gallery.intents
+
+import android.Manifest
+import android.content.Context
+import android.content.pm.PackageManager
+import android.util.Log
+import com.google.ai.edge.gallery.services.rag.MediaRagService
+import com.squareup.moshi.JsonClass
+import com.squareup.moshi.Moshi
+
+@JsonClass(generateAdapter = true)
+data class MediaIndexParams(val limit: Int = 100, val videos: Boolean = true, val force: Boolean = false)
+
+@JsonClass(generateAdapter = true)
+data class MediaSearchParams(val query: String, val top_k: Int = 5, val tag: String = "")
+
+@JsonClass(generateAdapter = true)
+data class MediaTagParams(val id: String, val tags: List<String>, val append: Boolean = false)
+
+@JsonClass(generateAdapter = true)
+data class MediaAutoTagParams(val ids: List<String> = emptyList(), val limit: Int = 5)
+
+@JsonClass(generateAdapter = true) data class MediaListParams(val tag: String = "", val limit: Int = 20)
+
+/**
+ * Media RAG intents: index all photos/videos into the embedding index (`media_index`), semantic
+ * search (`media_search`), manual tags (`media_tag`), vision auto-tagging (`media_auto_tag`) and
+ * listing (`media_list`).
+ */
+object MediaRagIntents {
+  private const val TAG = "AGMediaRagIntents"
+  private val moshi = Moshi.Builder().build()
+
+  suspend fun index(
+    context: Context,
+    parameters: String,
+    requestPermission: suspend (String) -> Boolean,
+  ): String {
+    val params = parse(MediaIndexParams::class.java, parameters) ?: MediaIndexParams()
+    ensureMediaPermissions(context, requestPermission, params.videos)?.let { return it }
+    return MediaRagService.indexAll(context, params.limit, params.videos, params.force)
+  }
+
+  suspend fun search(context: Context, parameters: String): String {
+    val params =
+      parse(MediaSearchParams::class.java, parameters)
+        ?: return "failed: invalid media_search parameters"
+    return MediaRagService.search(context, params.query, params.top_k, params.tag)
+  }
+
+  fun tag(context: Context, parameters: String): String {
+    val params =
+      parse(MediaTagParams::class.java, parameters)
+        ?: return "failed: invalid media_tag parameters"
+    return MediaRagService.tag(context, params.id.trim(), params.tags, params.append)
+  }
+
+  suspend fun autoTag(
+    context: Context,
+    parameters: String,
+    requestPermission: suspend (String) -> Boolean,
+  ): String {
+    val params = parse(MediaAutoTagParams::class.java, parameters) ?: MediaAutoTagParams()
+    ensureMediaPermissions(context, requestPermission, includeVideo = true)?.let { return it }
+    return MediaRagService.autoTag(context, params.ids, params.limit)
+  }
+
+  fun list(context: Context, parameters: String): String {
+    val params = parse(MediaListParams::class.java, parameters) ?: MediaListParams()
+    return MediaRagService.list(context, params.tag, params.limit)
+  }
+
+  private suspend fun ensureMediaPermissions(
+    context: Context,
+    requestPermission: suspend (String) -> Boolean,
+    includeVideo: Boolean,
+  ): String? {
+    val needed = mutableListOf(Manifest.permission.READ_MEDIA_IMAGES)
+    if (includeVideo) needed.add(Manifest.permission.READ_MEDIA_VIDEO)
+    for (permission in needed) {
+      if (context.checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED) continue
+      val granted = requestPermission(permission)
+      if (!granted) {
+        return "failed: media permission $permission not granted; allow access to photos/videos"
+      }
+    }
+    return null
+  }
+
+  private fun <T> parse(type: Class<T>, json: String): T? =
+    try {
+      moshi.adapter(type).fromJson(json)
+    } catch (e: Exception) {
+      Log.e(TAG, "failed to parse $json", e)
+      null
+    }
+}

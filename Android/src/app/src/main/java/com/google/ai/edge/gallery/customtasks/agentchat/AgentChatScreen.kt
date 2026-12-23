@@ -139,6 +139,7 @@ import android.os.SystemClock
 import org.json.JSONTokener
 import com.google.ai.edge.gallery.tools.PyodideToolAction
 import com.google.ai.edge.gallery.tools.openai.PyodideRuntime
+import com.google.ai.edge.gallery.services.AgentBackground
 
 private const val TAG = "AGAgentChatScreen"
 private val chatViewJavascriptInterface = ChatWebViewJavascriptInterface()
@@ -255,6 +256,18 @@ fun AgentChatScreen(
   // Collect UI states from view models. Ensure launched effect is triggered when the UI state is
   // updated.
   val llmChatUiState by viewModel.uiState.collectAsState()
+
+  // Keep the process alive in the foreground while the agent is generating (long local-model
+  // turns would otherwise be killed when the app goes to the background, especially on ColorOS).
+  val backgroundContext = LocalContext.current
+  LaunchedEffect(llmChatUiState.inProgress) {
+    if (llmChatUiState.inProgress) {
+      AgentBackground.start(backgroundContext, "agent-turn", "Агент думает…")
+    } else {
+      AgentBackground.stop(backgroundContext, "agent-turn")
+    }
+  }
+
   val modelManagerUiState by modelManagerViewModel.uiState.collectAsState()
   val skillUiState by skillManagerViewModel.uiState.collectAsState()
   val mcpUiState by mcpManagerViewModel.uiState.collectAsState()

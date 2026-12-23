@@ -127,6 +127,15 @@ object PhotoDescriptionService {
     return File(root, path).path
   }
 
+  /**
+   * Runs a local vision-model prompt over [bitmap] and returns the raw reply (used by the media
+   * RAG tagger). Returns null when no vision model is available or inference fails.
+   */
+  suspend fun caption(context: Context, bitmap: Bitmap, prompt: String): String? {
+    val model = findVisionModel(context) ?: return null
+    return describeWithModel(context, model, bitmap, prompt)
+  }
+
   private fun isInstalled(context: Context, model: Model): Boolean =
     runCatching { File(model.getPath(context)).exists() }.getOrDefault(false)
 

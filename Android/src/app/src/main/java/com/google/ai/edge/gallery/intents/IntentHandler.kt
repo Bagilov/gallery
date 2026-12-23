@@ -41,6 +41,7 @@ import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.UUID
+import com.google.ai.edge.gallery.services.AgentBackground
 
 @JsonClass(generateAdapter = true)
 data class SendEmailParams(
@@ -119,6 +120,11 @@ enum class IntentAction(val action: String) {
   PYTHON_RUN("python_run"),
   PYTHON_PIP("python_pip"),
   DESCRIBE_PHOTO("describe_photo"),
+  MEDIA_INDEX("media_index"),
+  MEDIA_SEARCH("media_search"),
+  MEDIA_TAG("media_tag"),
+  MEDIA_AUTO_TAG("media_auto_tag"),
+  MEDIA_LIST("media_list"),
   INSTALL_APPLET("install_applet"),
   SCHEDULE_APPLET("schedule_applet"),
   SET_VOLUME("set_volume");
@@ -160,19 +166,51 @@ object IntentHandler {
     dataStoreRepository: com.google.ai.edge.gallery.data.DataStoreRepository? = null,
     actionChannel: kotlinx.coroutines.channels.SendChannel<com.google.ai.edge.gallery.tools.ToolAction>? = null,
   ): String {
+    val backgroundTag = "intent:$action"
+    val isLongRunning = action in BACKGROUND_ACTIONS
+    if (isLongRunning) {
+      AgentBackground.start(context, backgroundTag, backgroundLabel(action))
+    }
     val result =
-      handleActionInternal(
-        context = context,
-        action = action,
-        parameters = parameters,
-        requestPermission = requestPermission,
-        dataStoreRepository = dataStoreRepository,
-        actionChannel = actionChannel,
-      )
+      try {
+        handleActionInternal(
+          context = context,
+          action = action,
+          parameters = parameters,
+          requestPermission = requestPermission,
+          dataStoreRepository = dataStoreRepository,
+          actionChannel = actionChannel,
+        )
+      } finally {
+        if (isLongRunning) AgentBackground.stop(context, backgroundTag)
+      }
     SelfImprovementManager.recordActionResult(context, action, result)
     ActionJournal.record(context, action, parameters, result)
     return result
   }
+
+  /** Intents that can run for many seconds and therefore keep the process in the foreground. */
+  private val BACKGROUND_ACTIONS: Set<String> =
+    setOf(
+      "describe_photo",
+      "media_index",
+      "media_auto_tag",
+      "python_run",
+      "python_pip",
+      "install_applet",
+      "run_applet",
+      "self_improve",
+    )
+
+  private fun backgroundLabel(action: String): String =
+    when (action) {
+      "media_index" -> "Индексация фото и видео…"
+      "media_auto_tag" -> "Авто-тегирование медиа…"
+      "describe_photo" -> "Описание фото…"
+      "python_run", "python_pip" -> "Выполнение Python…"
+      "install_applet", "run_applet" -> "Работа с апплетом…"
+      else -> "Агент работает: $action"
+    }
 
   private suspend fun handleActionInternal(
     context: Context,
@@ -316,6 +354,11 @@ object IntentHandler {
       IntentAction.PYTHON_RUN -> PythonIntents.run(context, parameters, actionChannel)
       IntentAction.PYTHON_PIP -> PythonIntents.pip(context, parameters, actionChannel)
       IntentAction.DESCRIBE_PHOTO -> PhotoIntents.describePhoto(context, parameters)
+      IntentAction.MEDIA_INDEX -> MediaRagIntents.index(context, parameters, requestPermission)
+      IntentAction.MEDIA_SEARCH -> MediaRagIntents.search(context, parameters)
+      IntentAction.MEDIA_TAG -> MediaRagIntents.tag(context, parameters)
+      IntentAction.MEDIA_AUTO_TAG -> MediaRagIntents.autoTag(context, parameters, requestPermission)
+      IntentAction.MEDIA_LIST -> MediaRagIntents.list(context, parameters)
       IntentAction.INSTALL_APPLET -> AppletBridge.installApplet(context, parameters)
       IntentAction.SCHEDULE_APPLET -> AppletBridge.scheduleApplet(context, parameters)
       null -> "failed"
