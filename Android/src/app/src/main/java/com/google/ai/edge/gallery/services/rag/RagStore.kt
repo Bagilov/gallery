@@ -66,12 +66,14 @@ class RagStore(context: Context) :
       )
       """.trimIndent()
     )
+    db.execSQL("CREATE INDEX IF NOT EXISTS idx_media_hash ON $TABLE(content_hash)")
   }
 
   override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
     if (oldVersion < 2) {
       db.execSQL("ALTER TABLE $TABLE ADD COLUMN content_hash TEXT NOT NULL DEFAULT ''")
       db.execSQL("ALTER TABLE $TABLE ADD COLUMN size_bytes INTEGER NOT NULL DEFAULT 0")
+      db.execSQL("CREATE INDEX IF NOT EXISTS idx_media_hash ON $TABLE(content_hash)")
     }
   }
 
@@ -110,6 +112,16 @@ class RagStore(context: Context) :
     readableDatabase.rawQuery("SELECT COUNT(*) FROM $TABLE", null).use { c ->
       if (c.moveToFirst()) c.getInt(0) else 0
     }
+
+  /** Backfills content hash/size for rows indexed before dedup existed. */
+  fun updateHash(id: String, contentHash: String, sizeBytes: Long): Boolean {
+    val values =
+      ContentValues().apply {
+        put("content_hash", contentHash)
+        put("size_bytes", sizeBytes)
+      }
+    return writableDatabase.update(TABLE, values, "id = ?", arrayOf(id)) > 0
+  }
 
   fun updateTags(id: String, tags: List<String>, updatedMs: Long): Boolean {
     val values =

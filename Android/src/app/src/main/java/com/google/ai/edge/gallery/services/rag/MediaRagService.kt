@@ -460,7 +460,18 @@ object MediaIndexJob {
     val store = RagStore(appContext)
     val indexedItems = store.all()
     val known = indexedItems.associate { it.id to it.dateMs }
-    val hashOwner = indexedItems
+    // Backfill content hashes for items indexed before dedup existed (one-time, cheap: size +
+    // head/tail 128 KB per file), so duplicates are known without re-embedding anything.
+    for (item in indexedItems) {
+      if (item.contentHash.isNotEmpty()) continue
+      val uri = runCatching { Uri.parse(item.uri) }.getOrNull() ?: continue
+      val size =
+        runCatching { appContext.contentResolver.openAssetFileDescriptor(uri, "r")?.use { it.length } }
+          .getOrNull() ?: 0L
+      val hash = MediaRagService.contentHash(appContext, uri, size) ?: continue
+      store.updateHash(item.id, hash, size)
+    }
+    val hashOwner = store.all()
       .filter { it.contentHash.isNotEmpty() }
       .associate { it.contentHash to it.id }
       .toMutableMap()
