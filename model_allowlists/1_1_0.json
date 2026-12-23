@@ -19,7 +19,7 @@
         "topP": 0.95,
         "temperature": 1.0,
         "maxContextLength": 32000,
-        "maxTokens": 4000,
+        "maxTokens": 12000,
         "accelerators": "gpu,cpu",
         "visionAccelerator": "gpu"
       },
@@ -77,7 +77,7 @@
         "topP": 0.95,
         "temperature": 1.0,
         "maxContextLength": 32000,
-        "maxTokens": 4000,
+        "maxTokens": 12000,
         "accelerators": "gpu,cpu",
         "visionAccelerator": "gpu"
       },

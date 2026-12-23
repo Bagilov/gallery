@@ -21,6 +21,7 @@ import android.graphics.Bitmap
 import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Log
+import com.google.ai.edge.gallery.data.Accelerator
 import com.google.ai.edge.gallery.data.Model
 import com.google.ai.edge.gallery.data.ModelRegistry
 import com.google.ai.edge.gallery.runtime.EXTRA_CONTEXT_MAX_OUTPUT_TOKENS
@@ -69,8 +70,9 @@ object PhotoDescriptionService {
     imagePath: String,
     prompt: String = DEFAULT_PROMPT,
   ): String {
+    val resolvedPath = resolvePath(context, imagePath)
     val loaded =
-      withContext(Dispatchers.IO) { loadImage(context, imagePath) }
+      withContext(Dispatchers.IO) { loadImage(context, resolvedPath) }
         ?: return "failed: could not read image '$imagePath'"
     val parts = mutableListOf<String>()
     val (bytes, bitmap) = loaded
@@ -86,9 +88,11 @@ object PhotoDescriptionService {
               val embedder =
                 GemmaEmbeddingModelStore.getOrCreateEmbedder(
                   modelPath = embedModel.getPath(context),
-                  accelerator = GemmaEmbeddingModelStore.getDefaultAccelerator(embedModel),
+                  // CPU is stable for MediaPipe UniversalEmbedder on this device (GPU init crashed
+                  // the process in testing); the 740M image embedder is fast enough on CPU.
+                  accelerator = Accelerator.CPU,
                   context = context,
-                  visionAccelerator = embedModel.backendSpec.visionAccelerator,
+                  visionAccelerator = Accelerator.CPU,
                   audioAccelerator = embedModel.backendSpec.audioAccelerator,
                 )
               embedder.generateImageEmbedding(bytes)
@@ -99,20 +103,28 @@ object PhotoDescriptionService {
       parts.add(embeddingSummary(embedding))
     }
 
-    // 2. Description with a local vision-capable Gemma model.
-    val visionModel = findVisionModel(context)
-    if (visionModel == null) {
+    // 2. Description with a local vision-capable Gemma model (single engine: the model instance is
+    // reused when the agent already runs it locally, so memory is not doubled).
+    val visionBase = findVisionModel(context)
+    if (visionBase == null) {
       parts.add("failed: no downloaded vision-capable local model (e.g. Gemma-4-E4B-it)")
       return "failed\n" + parts.joinToString("\n")
     }
-    val description = describeWithModel(context, visionModel, bitmap, prompt)
+    val description = describeWithModel(context, visionBase, bitmap, prompt)
     if (description.isNullOrBlank()) {
-      parts.add("failed: local vision model '${visionModel.name}' returned no description")
+      parts.add("failed: local vision model '${visionBase.name}' returned no description")
       return "failed\n" + parts.joinToString("\n")
     }
-    parts.add("model: ${visionModel.name}")
+    parts.add("model: ${visionBase.name}")
     parts.add("description: $description")
     return "succeeded\n" + parts.joinToString("\n")
+  }
+
+  /** Resolves a relative path against the agent sandbox (`agent_files`); absolute/URI stay as is. */
+  private fun resolvePath(context: Context, path: String): String {
+    if (path.startsWith("content://") || File(path).isAbsolute) return path
+    val root = File(context.getExternalFilesDir(null), "agent_files")
+    return File(root, path).path
   }
 
   private fun isInstalled(context: Context, model: Model): Boolean =
