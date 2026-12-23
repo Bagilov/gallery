@@ -118,6 +118,7 @@ enum class IntentAction(val action: String) {
   PYTHON_INFO("python_info"),
   PYTHON_RUN("python_run"),
   PYTHON_PIP("python_pip"),
+  DESCRIBE_PHOTO("describe_photo"),
   INSTALL_APPLET("install_applet"),
   SCHEDULE_APPLET("schedule_applet"),
   SET_VOLUME("set_volume");
@@ -314,6 +315,7 @@ object IntentHandler {
       IntentAction.PYTHON_INFO -> PythonIntents.info(context, actionChannel)
       IntentAction.PYTHON_RUN -> PythonIntents.run(context, parameters, actionChannel)
       IntentAction.PYTHON_PIP -> PythonIntents.pip(context, parameters, actionChannel)
+      IntentAction.DESCRIBE_PHOTO -> PhotoIntents.describePhoto(context, parameters)
       IntentAction.INSTALL_APPLET -> AppletBridge.installApplet(context, parameters)
       IntentAction.SCHEDULE_APPLET -> AppletBridge.scheduleApplet(context, parameters)
       null -> "failed"

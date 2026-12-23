@@ -41,7 +41,7 @@ internal const val RUN_INTENT_INTENT_PARAM_DESCRIPTION =
     "get_current_date_and_time, schedule_notification, recent_actions, " +
     "list_scheduled_notifications, cancel_scheduled_notification, list_skills, save_skill, " +
     "rollback_skill, improvement_status, commit_improvement, rollback_improvement, " +
-    "python_info, python_run, python_pip. " +
+    "python_info, python_run, python_pip, describe_photo. " +
     "App control intents (open other apps via deep links, no accessibility needed): " +
     "navigate_to, open_app, dial_phone, open_url, search_web, play_media, set_volume. " +
     "Applet intents (Applet runtime tech.bagilov.applet, headless ContentProvider API): " +
@@ -105,6 +105,10 @@ internal const val RUN_INTENT_PARAMETERS_PARAM_DESCRIPTION =
     "executes code and returns captured stdout (output capped at 8000 chars, first call loads " +
     "Pyodide from CDN and may take 10-30s). The Pyodide virtual filesystem persists within the " +
     "app session (save/load files for RAG indexes). Use it for numpy/pandas/math/ML/RAG. " +
+    "Photo understanding: describe_photo {\"path\":\"/absolute/path/photo.jpg\",\"prompt\":\"optional \"}" +
+    " embeds the photo with the on-device EmbeddingGemma model (dim/norm reported when the " +
+    "EmbeddingGemma-2 model is downloaded) and asks the local vision Gemma model (Gemma-4-E4B-it if " +
+    "downloaded) for a short description of what is on the photo; content:// URIs are accepted too. " +
     "rollback_skill on regression. Every save_skill starts an improvement transaction " +
     "(baseline snapshot -> observe): improvement_status {} shows it; after " +
     "3 consecutive failed actions it rolls back automatically, after 5 successful actions it " +

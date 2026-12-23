@@ -1609,14 +1609,19 @@ constructor(
     Log.d(TAG, "text input history: $textInputHistory")
 
     Log.d(TAG, "model download status: $modelDownloadStatus")
+    val activeTasks = getActiveCustomTasks().map { it.task }.toList()
+    val supplementary = _supplementaryModels.toList()
+    com.google.ai.edge.gallery.data.ModelRegistry.update(
+      activeTasks.flatMap { it.models } + supplementary
+    )
     return ModelManagerUiState(
-      tasks = getActiveCustomTasks().map { it.task }.toList(),
+      tasks = activeTasks,
       tasksByCategory = mapOf(),
       modelDownloadStatus = modelDownloadStatus,
       textInputHistory = textInputHistory,
       downloadOptionalComponents = _uiState.value.downloadOptionalComponents,
       extraDataDownloadStatus = extraDataDownloadStatus,
-      supplementaryModels = _supplementaryModels.toList(),
+      supplementaryModels = supplementary,
     )
   }
 
