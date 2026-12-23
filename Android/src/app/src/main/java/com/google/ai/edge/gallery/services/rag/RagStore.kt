@@ -35,6 +35,8 @@ data class RagItem(
   val tags: List<String>,
   val embedding: FloatArray,
   val updatedMs: Long,
+  val contentHash: String = "",
+  val sizeBytes: Long = 0,
 )
 
 /**
@@ -58,13 +60,20 @@ class RagStore(context: Context) :
         tags TEXT NOT NULL DEFAULT '',
         embedding BLOB NOT NULL,
         dim INTEGER NOT NULL,
-        updated_ms INTEGER NOT NULL
+        updated_ms INTEGER NOT NULL,
+        content_hash TEXT NOT NULL DEFAULT '',
+        size_bytes INTEGER NOT NULL DEFAULT 0
       )
       """.trimIndent()
     )
   }
 
-  override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {}
+  override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
+    if (oldVersion < 2) {
+      db.execSQL("ALTER TABLE $TABLE ADD COLUMN content_hash TEXT NOT NULL DEFAULT ''")
+      db.execSQL("ALTER TABLE $TABLE ADD COLUMN size_bytes INTEGER NOT NULL DEFAULT 0")
+    }
+  }
 
   fun upsert(item: RagItem) {
     val values =
@@ -79,6 +88,8 @@ class RagStore(context: Context) :
         put("embedding", floatsToBytes(item.embedding))
         put("dim", item.embedding.size)
         put("updated_ms", item.updatedMs)
+        put("content_hash", item.contentHash)
+        put("size_bytes", item.sizeBytes)
       }
     writableDatabase.insertWithOnConflict(TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE)
   }
@@ -140,12 +151,15 @@ class RagStore(context: Context) :
           .filter { it.isNotEmpty() },
       embedding = bytesToFloats(blob),
       updatedMs = getLong(getColumnIndexOrThrow("updated_ms")),
+      contentHash =
+        getColumnIndex("content_hash").let { if (it >= 0) getString(it).orEmpty() else "" },
+      sizeBytes = getColumnIndex("size_bytes").let { if (it >= 0) getLong(it) else 0L },
     )
   }
 
   companion object {
     private const val DB_NAME = "media_rag.db"
-    private const val DB_VERSION = 1
+    private const val DB_VERSION = 2
     private const val TABLE = "media"
 
     internal fun floatsToBytes(values: FloatArray): ByteArray {

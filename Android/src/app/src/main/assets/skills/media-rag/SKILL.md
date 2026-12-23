@@ -21,6 +21,8 @@ between chats.
    and video; it returns immediately with the queued count. Poll `media_index_status {}` for
    `running/total/indexed/failed/remaining/elapsed` and stop with `media_index_stop {}` if needed.
    Progress is persisted in `media_rag.db`; an interrupted job resumes on the next `media_index`.
+   **Duplicates are detected automatically** (content hash: size + SHA-256 of the first/last 128 KB)
+   and skipped — they are never embedded or indexed; `media_index_status` shows `duplicates=N`.
    First run needs the photo/video permission (asked automatically).
 2. **Search** — `media_search {"query": "sunset on the beach", "top_k": 5}`: embeds the text query
    with the same model and returns the closest items by cosine similarity

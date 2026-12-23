@@ -117,8 +117,9 @@ internal const val RUN_INTENT_PARAMETERS_PARAM_DESCRIPTION =
     "folder name/path substring and date range when the user asked for a subset) and starts a " +
     "BACKGROUND indexing job kept alive by a foreground service (adaptive pacing, background " +
     "priority) for every unindexed/changed photo and video; it returns immediately with the count " +
-    "of queued items, then poll media_index_status {} (running/total/indexed/failed/remaining/" +
-    "elapsed) and stop with media_index_stop {}; media_search {\"query\":\"beach at sunset\",\"top_k\":5,\"tag\":\"\"} does " +
+    "of queued items, then poll media_index_status {} (running/total/indexed/failed/duplicates/" +
+    "remaining/elapsed) and stop with media_index_stop {}; duplicates (same content: size + " +
+    "SHA-256 of head/tail) are skipped and never embedded; media_search {\"query\":\"beach at sunset\",\"top_k\":5,\"tag\":\"\"} does " +
     "semantic text search over the index (optional exact tag filter) and returns ids/titles/tags/uris; " +
     "media_tag {\"id\":\"img_123\",\"tags\":[\"beach\",\"sunset\"],\"append\":false} sets tags; " +
     "media_auto_tag {\"ids\":[],\"limit\":5} asks the local vision Gemma model to caption and tag " +

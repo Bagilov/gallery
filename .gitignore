@@ -1,1 +1,4 @@
 .DS_Store
+
+# Kotlin compiler sessions/errors
+Android/src/.kotlin/

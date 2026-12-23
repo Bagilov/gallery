@@ -70,6 +70,7 @@ object MediaRagService {
     val dateMs: Long,
     val bucket: String,
     val relativePath: String,
+    val sizeBytes: Long,
   )
 
   /** Optional filter chosen by the user/agent when indexing or inspecting the library. */
@@ -285,6 +286,7 @@ object MediaRagService {
         MediaStore.MediaColumns.DATE_MODIFIED,
         "bucket_display_name",
         "relative_path",
+        MediaStore.MediaColumns.SIZE,
       )
     // No SQL LIMIT in sortOrder: some MediaStore implementations (ColorOS) reject it.
     val sort = "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
@@ -296,6 +298,7 @@ object MediaRagService {
           val dateIdx = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
           val bucketIdx = c.getColumnIndex("bucket_display_name")
           val pathIdx = c.getColumnIndex("relative_path")
+          val sizeIdx = c.getColumnIndex(MediaStore.MediaColumns.SIZE)
           while (c.moveToNext()) {
             val mediaId = c.getLong(idIdx)
             val dateMs = c.getLong(dateIdx) * 1000L
@@ -318,6 +321,7 @@ object MediaRagService {
                 dateMs = dateMs,
                 bucket = bucket,
                 relativePath = relativePath,
+                sizeBytes = if (sizeIdx >= 0) c.getLong(sizeIdx) else 0L,
               )
             )
           }
@@ -328,6 +332,64 @@ object MediaRagService {
     }
     return out.sortedByDescending { it.dateMs }
   }
+
+  /**
+   * Fast content hash for duplicate detection: SHA-256 over size + first 128 KB + last 128 KB
+   * (whole content for small files). Exact copies (same bytes) always hash equal without reading
+   * the full file again, so duplicates never reach the embedding model.
+   */
+  internal fun contentHash(context: Context, uri: Uri, sizeBytes: Long): String? =
+    try {
+      context.contentResolver.openInputStream(uri)?.use { input ->
+        val digest = java.security.MessageDigest.getInstance("SHA-256")
+        digest.update(sizeBytes.toString().toByteArray())
+        val head = ByteArray(HASH_CHUNK_BYTES)
+        var read = 0
+        while (read < head.size) {
+          val n = input.read(head, read, head.size - read)
+          if (n < 0) break
+          read += n
+        }
+        if (read > 0) digest.update(head, 0, read)
+        if (sizeBytes > read + HASH_CHUNK_BYTES.toLong()) {
+          skipFully(input, sizeBytes - read - HASH_CHUNK_BYTES)
+          val tail = ByteArray(HASH_CHUNK_BYTES)
+          var tr = 0
+          while (tr < tail.size) {
+            val n = input.read(tail, tr, tail.size - tr)
+            if (n < 0) break
+            tr += n
+          }
+          if (tr > 0) digest.update(tail, 0, tr)
+        } else {
+          val buf = ByteArray(64 * 1024)
+          while (true) {
+            val n = input.read(buf)
+            if (n <= 0) break
+            digest.update(buf, 0, n)
+          }
+        }
+        digest.digest().joinToString("") { "%02x".format(it) }
+      }
+    } catch (e: Exception) {
+      Log.w(TAG, "content hash failed for $uri: ${e.message}")
+      null
+    }
+
+  private fun skipFully(input: java.io.InputStream, count: Long) {
+    var left = count
+    while (left > 0) {
+      val skipped = input.skip(left)
+      if (skipped <= 0) {
+        if (input.read() < 0) return
+        left--
+      } else {
+        left -= skipped
+      }
+    }
+  }
+
+  private const val HASH_CHUNK_BYTES = 128 * 1024
 
   internal fun loadJpegBytes(context: Context, uri: Uri): ByteArray? {
     val bitmap = loadBitmap(context, uri) ?: return null
@@ -363,6 +425,7 @@ object MediaIndexJob {
     val indexed: Int = 0,
     val failed: Int = 0,
     val remaining: Int = 0,
+    val duplicates: Int = 0,
     val startedAtMs: Long = 0L,
     val lastError: String = "",
   )
@@ -380,7 +443,7 @@ object MediaIndexJob {
     if (p.total == 0 && !p.running) return "indexing job has not been started"
     val elapsedSec = if (p.startedAtMs > 0) (System.currentTimeMillis() - p.startedAtMs) / 1000 else 0
     return "running=${p.running} total=${p.total} indexed=${p.indexed} failed=${p.failed} " +
-      "remaining=${p.remaining} elapsed=${elapsedSec}s" +
+      "duplicates=${p.duplicates} remaining=${p.remaining} elapsed=${elapsedSec}s" +
       (if (p.lastError.isNotEmpty()) " error=\"${p.lastError}\"" else "")
   }
 
@@ -395,7 +458,12 @@ object MediaIndexJob {
     val allEntries = MediaRagService.queryMedia(appContext, filter)
     if (allEntries.isEmpty()) return "succeeded: no media found (grant photo/video access first)"
     val store = RagStore(appContext)
-    val known = store.all().associate { it.id to it.dateMs }
+    val indexedItems = store.all()
+    val known = indexedItems.associate { it.id to it.dateMs }
+    val hashOwner = indexedItems
+      .filter { it.contentHash.isNotEmpty() }
+      .associate { it.contentHash to it.id }
+      .toMutableMap()
     val candidates = allEntries.filter { filter.force || known[it.id] != it.dateMs }
     if (candidates.isEmpty()) {
       return "succeeded: all ${allEntries.size} media items are already indexed (total=${store.count()})"
@@ -415,34 +483,45 @@ object MediaIndexJob {
       try {
         var indexed = 0
         var failed = 0
+        var duplicates = 0
         var remaining = candidates.size
         for (entry in candidates) {
           if (!isActive) break
-          try {
-            val bytes = MediaRagService.loadJpegBytes(appContext, entry.uri)
-            val embedding = if (bytes != null) emb.generateImageEmbedding(bytes) else null
-            if (embedding == null || embedding.isEmpty()) {
-              failed++
-            } else {
-              val existing = store.get(entry.id)
-              store.upsert(
-                RagItem(
-                  id = entry.id,
-                  uri = entry.uri.toString(),
-                  kind = entry.kind,
-                  title = entry.title,
-                  dateMs = entry.dateMs,
-                  description = existing?.description.orEmpty(),
-                  tags = existing?.tags.orEmpty(),
-                  embedding = embedding,
-                  updatedMs = System.currentTimeMillis(),
+          val hash = MediaRagService.contentHash(appContext, entry.uri, entry.sizeBytes)
+          val owner = if (hash != null) hashOwner[hash] else null
+          if (hash != null && owner != null && owner != entry.id) {
+            // Same content as an already indexed item: do not embed or index the duplicate.
+            duplicates++
+          } else {
+            try {
+              val bytes = MediaRagService.loadJpegBytes(appContext, entry.uri)
+              val embedding = if (bytes != null) emb.generateImageEmbedding(bytes) else null
+              if (embedding == null || embedding.isEmpty()) {
+                failed++
+              } else {
+                val existing = store.get(entry.id)
+                store.upsert(
+                  RagItem(
+                    id = entry.id,
+                    uri = entry.uri.toString(),
+                    kind = entry.kind,
+                    title = entry.title,
+                    dateMs = entry.dateMs,
+                    description = existing?.description.orEmpty(),
+                    tags = existing?.tags.orEmpty(),
+                    embedding = embedding,
+                    updatedMs = System.currentTimeMillis(),
+                    contentHash = hash.orEmpty(),
+                    sizeBytes = entry.sizeBytes,
+                  )
                 )
-              )
-              indexed++
+                if (hash != null) hashOwner[hash] = entry.id
+                indexed++
+              }
+            } catch (e: Exception) {
+              Log.w(TAG, "background indexing ${entry.id} failed", e)
+              failed++
             }
-          } catch (e: Exception) {
-            Log.w(TAG, "background indexing ${entry.id} failed", e)
-            failed++
           }
           remaining--
           synchronized(lock) {
@@ -450,6 +529,7 @@ object MediaIndexJob {
               running = true,
               indexed = indexed,
               failed = failed,
+              duplicates = duplicates,
               remaining = remaining,
             )
           }
