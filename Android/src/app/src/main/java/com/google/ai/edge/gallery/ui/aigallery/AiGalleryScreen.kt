@@ -87,7 +87,7 @@ import kotlinx.coroutines.withContext
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AiGalleryScreen(navigateUp: () -> Unit) {
+fun AiGalleryScreen(navigateUp: () -> Unit, onOpenDuplicates: () -> Unit = {}) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
   var hasPermission by remember {
@@ -148,6 +148,7 @@ fun AiGalleryScreen(navigateUp: () -> Unit) {
           }
         },
         actions = {
+          TextButton(onClick = onOpenDuplicates) { Text(stringResource(R.string.dupes_open)) }
           TextButton(
             onClick = {
               scope.launch {
@@ -310,7 +311,7 @@ private fun ThumbnailCell(item: RagItem, onClick: () -> Unit) {
 }
 
 @Composable
-private fun Thumbnail(
+internal fun Thumbnail(
   uri: String,
   modifier: Modifier = Modifier,
   onClick: (() -> Unit)? = null,

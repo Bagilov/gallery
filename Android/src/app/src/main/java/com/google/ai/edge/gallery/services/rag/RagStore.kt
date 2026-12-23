@@ -37,6 +37,9 @@ data class RagItem(
   val updatedMs: Long,
   val contentHash: String = "",
   val sizeBytes: Long = 0,
+  val width: Int = 0,
+  val height: Int = 0,
+  val bucket: String = "",
 )
 
 /**
@@ -62,7 +65,10 @@ class RagStore(context: Context) :
         dim INTEGER NOT NULL,
         updated_ms INTEGER NOT NULL,
         content_hash TEXT NOT NULL DEFAULT '',
-        size_bytes INTEGER NOT NULL DEFAULT 0
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        width INTEGER NOT NULL DEFAULT 0,
+        height INTEGER NOT NULL DEFAULT 0,
+        bucket TEXT NOT NULL DEFAULT ''
       )
       """.trimIndent()
     )
@@ -74,6 +80,11 @@ class RagStore(context: Context) :
       db.execSQL("ALTER TABLE $TABLE ADD COLUMN content_hash TEXT NOT NULL DEFAULT ''")
       db.execSQL("ALTER TABLE $TABLE ADD COLUMN size_bytes INTEGER NOT NULL DEFAULT 0")
       db.execSQL("CREATE INDEX IF NOT EXISTS idx_media_hash ON $TABLE(content_hash)")
+    }
+    if (oldVersion < 3) {
+      db.execSQL("ALTER TABLE $TABLE ADD COLUMN width INTEGER NOT NULL DEFAULT 0")
+      db.execSQL("ALTER TABLE $TABLE ADD COLUMN height INTEGER NOT NULL DEFAULT 0")
+      db.execSQL("ALTER TABLE $TABLE ADD COLUMN bucket TEXT NOT NULL DEFAULT ''")
     }
   }
 
@@ -92,6 +103,9 @@ class RagStore(context: Context) :
         put("updated_ms", item.updatedMs)
         put("content_hash", item.contentHash)
         put("size_bytes", item.sizeBytes)
+        put("width", item.width)
+        put("height", item.height)
+        put("bucket", item.bucket)
       }
     writableDatabase.insertWithOnConflict(TABLE, null, values, SQLiteDatabase.CONFLICT_REPLACE)
   }
@@ -112,6 +126,15 @@ class RagStore(context: Context) :
     readableDatabase.rawQuery("SELECT COUNT(*) FROM $TABLE", null).use { c ->
       if (c.moveToFirst()) c.getInt(0) else 0
     }
+
+  /** Removes entries by id (after the media was trashed/deleted from MediaStore). */
+  fun delete(ids: Collection<String>): Int {
+    if (ids.isEmpty()) return 0
+    var removed = 0
+    val db = writableDatabase
+    for (id in ids) removed += db.delete(TABLE, "id = ?", arrayOf(id))
+    return removed
+  }
 
   /** Backfills content hash/size for rows indexed before dedup existed. */
   fun updateHash(id: String, contentHash: String, sizeBytes: Long): Boolean {
@@ -166,12 +189,15 @@ class RagStore(context: Context) :
       contentHash =
         getColumnIndex("content_hash").let { if (it >= 0) getString(it).orEmpty() else "" },
       sizeBytes = getColumnIndex("size_bytes").let { if (it >= 0) getLong(it) else 0L },
+      width = getColumnIndex("width").let { if (it >= 0) getInt(it) else 0 },
+      height = getColumnIndex("height").let { if (it >= 0) getInt(it) else 0 },
+      bucket = getColumnIndex("bucket").let { if (it >= 0) getString(it).orEmpty() else "" },
     )
   }
 
   companion object {
     private const val DB_NAME = "media_rag.db"
-    private const val DB_VERSION = 2
+    private const val DB_VERSION = 3
     private const val TABLE = "media"
 
     internal fun floatsToBytes(values: FloatArray): ByteArray {

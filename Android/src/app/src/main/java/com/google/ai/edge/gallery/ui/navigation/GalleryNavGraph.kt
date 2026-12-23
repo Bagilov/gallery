@@ -84,6 +84,7 @@ import com.google.ai.edge.gallery.ui.modelmanager.ModelManager
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.ui.actions.ActionsScreen
 import com.google.ai.edge.gallery.ui.aigallery.AiGalleryScreen
+import com.google.ai.edge.gallery.ui.aigallery.DuplicatesScreen
 import com.google.ai.edge.gallery.ui.applets.AppletsScreen
 import com.google.ai.edge.gallery.ui.notifications.NotificationsScreen
 import kotlinx.coroutines.Dispatchers
@@ -100,6 +101,7 @@ private const val ROUTE_NOTIFICATIONS = "notifications"
 private const val ROUTE_ACTIONS = "actions"
 private const val ROUTE_APPLETS = "applets"
 private const val ROUTE_AI_GALLERY = "ai_gallery"
+private const val ROUTE_DUPLICATES = "duplicates"
 private const val ENTER_ANIMATION_DURATION_MS = 500
 private val ENTER_ANIMATION_EASING = EaseOutExpo
 private const val ENTER_ANIMATION_DELAY_MS = 100
@@ -439,7 +441,19 @@ fun GalleryNavHost(
       enterTransition = { slideUpEnter() },
       exitTransition = { slideDownExit() },
     ) {
-      AiGalleryScreen(navigateUp = { navController.navigateUp() })
+      AiGalleryScreen(
+        navigateUp = { navController.navigateUp() },
+        onOpenDuplicates = { navController.navigate(ROUTE_DUPLICATES) },
+      )
+    }
+
+    // Duplicate cleanup page (exact + similar by cosine threshold, AI recommendation).
+    composable(
+      route = ROUTE_DUPLICATES,
+      enterTransition = { slideUpEnter() },
+      exitTransition = { slideDownExit() },
+    ) {
+      DuplicatesScreen(navigateUp = { navController.navigateUp() })
     }
 
     // Benchmark creation page.

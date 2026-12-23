@@ -1393,5 +1393,21 @@
   <string name="ai_gallery_error" translatable="true" description="Error message in the AI Gallery.">Search error: %1$s</string>
   <string name="ai_gallery_tags" translatable="true" description="Tags line in the AI Gallery photo details.">Tags: %1$s</string>
   <string name="ai_gallery_open_in_gallery" translatable="true" description="Button opening the photo in the system gallery.">Open in gallery</string>
+  <string name="dupes_title" translatable="true" description="Title of the duplicate cleanup screen.">Duplicates</string>
+  <string name="dupes_open" translatable="true" description="Button opening duplicate cleanup from AI Gallery.">Duplicates</string>
+  <string name="dupes_threshold" translatable="true" description="Label of the cosine similarity threshold slider.">Similarity threshold: %1$.2f</string>
+  <string name="dupes_hint" translatable="true" description="Hint under the threshold slider.">Analyzed %1$d indexed items. Exact copies (hash) and similar photos (cosine ≥ threshold) are shown.</string>
+  <string name="dupes_ai_recommend" translatable="true" description="Button applying the AI keep/delete recommendation.">AI recommendation</string>
+  <string name="dupes_trash_n" translatable="true" description="Button moving the selected items to the MediaStore trash.">To trash (%1$d)</string>
+  <string name="dupes_exact" translatable="true" description="Header of a group of exact duplicates.">Exact duplicates (%1$d)</string>
+  <string name="dupes_similar" translatable="true" description="Header of a group of visually similar photos.">Similar (%1$d) · cos ≥ %2$.2f</string>
+  <string name="dupes_none" translatable="true" description="Empty state when no duplicates are found at the threshold.">No duplicates found at cos ≥ %1$.2f — lower the threshold</string>
+  <string name="dupes_no_index" translatable="true" description="Shown when the media index is empty.">Index is empty — press Index in AI Gallery first</string>
+  <string name="dupes_ai_delete" translatable="true" description="Label on a photo the AI recommends deleting.">AI: delete</string>
+  <string name="dupes_keep" translatable="true" description="Label on the photo the AI recommends keeping.">keep</string>
+  <string name="dupes_opt_favorite" translatable="true" description="Option: never recommend deleting favorites.">Protect favorites</string>
+  <string name="dupes_opt_camera" translatable="true" description="Option: prefer originals from camera folders.">Prefer Camera originals</string>
+  <string name="dupes_opt_resolution" translatable="true" description="Option: prefer higher resolution when choosing what to keep.">Prefer resolution</string>
+  <string name="dupes_opt_size" translatable="true" description="Option: prefer larger file size when choosing what to keep.">Prefer larger file</string>
 
 </resources>

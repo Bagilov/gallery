@@ -73,6 +73,8 @@ object MediaRagService {
     val bucket: String,
     val relativePath: String,
     val sizeBytes: Long,
+    val width: Int,
+    val height: Int,
   )
 
   /** Optional filter chosen by the user/agent when indexing or inspecting the library. */
@@ -151,6 +153,24 @@ object MediaRagService {
       append(" oldest=${fmt.format(java.util.Date(dates.minOrNull() ?: 0))}")
     }
   }
+
+  /**
+   * Returns the subset of [items] that are currently marked as favorites in MediaStore
+   * (`IS_FAVORITE=1`) — used by the duplicate recommendation to protect favorites.
+   */
+  suspend fun favoriteIds(context: Context, items: List<RagItem>): Set<String> =
+    withContext(Dispatchers.IO) {
+      val out = mutableSetOf<String>()
+      for (item in items) {
+        runCatching {
+            context.contentResolver
+              .query(Uri.parse(item.uri), arrayOf(MediaStore.MediaColumns.IS_FAVORITE), null, null, null)
+              ?.use { c -> if (c.moveToFirst() && c.getInt(0) == 1) out.add(item.id) }
+          }
+          .onFailure { Log.w(TAG, "favorite check failed for ${item.id}: ${it.message}") }
+      }
+      out
+    }
 
   /** One search result for the in-app AI Gallery. */
   data class ScoredItem(val item: RagItem, val score: Double?)
@@ -412,6 +432,8 @@ object MediaRagService {
         "bucket_display_name",
         "relative_path",
         MediaStore.MediaColumns.SIZE,
+        MediaStore.MediaColumns.WIDTH,
+        MediaStore.MediaColumns.HEIGHT,
       )
     // No SQL LIMIT in sortOrder: some MediaStore implementations (ColorOS) reject it.
     val sort = "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
@@ -424,6 +446,8 @@ object MediaRagService {
           val bucketIdx = c.getColumnIndex("bucket_display_name")
           val pathIdx = c.getColumnIndex("relative_path")
           val sizeIdx = c.getColumnIndex(MediaStore.MediaColumns.SIZE)
+          val widthIdx = c.getColumnIndex(MediaStore.MediaColumns.WIDTH)
+          val heightIdx = c.getColumnIndex(MediaStore.MediaColumns.HEIGHT)
           while (c.moveToNext()) {
             val mediaId = c.getLong(idIdx)
             val dateMs = c.getLong(dateIdx) * 1000L
@@ -447,6 +471,8 @@ object MediaRagService {
                 bucket = bucket,
                 relativePath = relativePath,
                 sizeBytes = if (sizeIdx >= 0) c.getLong(sizeIdx) else 0L,
+                width = if (widthIdx >= 0) c.getInt(widthIdx) else 0,
+                height = if (heightIdx >= 0) c.getInt(heightIdx) else 0,
               )
             )
           }
@@ -649,6 +675,9 @@ object MediaIndexJob {
                     updatedMs = System.currentTimeMillis(),
                     contentHash = hash.orEmpty(),
                     sizeBytes = entry.sizeBytes,
+                    width = entry.width,
+                    height = entry.height,
+                    bucket = entry.bucket,
                   )
                 )
                 if (hash != null) hashOwner[hash] = entry.id
