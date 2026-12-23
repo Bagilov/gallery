@@ -42,7 +42,7 @@ internal const val RUN_INTENT_INTENT_PARAM_DESCRIPTION =
     "list_scheduled_notifications, cancel_scheduled_notification, list_skills, save_skill, " +
     "rollback_skill, improvement_status, commit_improvement, rollback_improvement, " +
     "python_info, python_run, python_pip, describe_photo, media_index, media_search, media_tag, " +
-    "media_auto_tag, media_list. " +
+    "media_auto_tag, media_list, media_library, media_index, media_index_status, media_index_stop. " +
     "App control intents (open other apps via deep links, no accessibility needed): " +
     "navigate_to, open_app, dial_phone, open_url, search_web, play_media, set_volume. " +
     "Applet intents (Applet runtime tech.bagilov.applet, headless ContentProvider API): " +
@@ -110,16 +110,22 @@ internal const val RUN_INTENT_PARAMETERS_PARAM_DESCRIPTION =
     " embeds the photo with the on-device EmbeddingGemma model (dim/norm reported when the " +
     "EmbeddingGemma-2 model is downloaded) and asks the local vision Gemma model (Gemma-4-E4B-it if " +
     "downloaded) for a short description of what is on the photo; content:// URIs are accepted too. " +
-    "Media library RAG: media_index {\"limit\":100,\"videos\":true,\"force\":false} embeds the " +
-    "newest photos/videos (EmbeddingGemma-2 image embeddings on CPU, metadata from MediaStore) into " +
-    "the on-device index; media_search {\"query\":\"beach at sunset\",\"top_k\":5,\"tag\":\"\"} does " +
+    "Media library RAG: media_library {\"videos\":true} returns the library overview (images/videos " +
+    "count, folders with counts, date range, already-indexed total) — call it first to inspect what " +
+    "is on the phone. media_index {\"videos\":true,\"force\":false,\"folder\":\"\",\"date_from_ms\":0," +
+    "\"date_to_ms\":0} has NO start limit: it scans the whole library (optionally filtered by " +
+    "folder name/path substring and date range when the user asked for a subset) and starts a " +
+    "BACKGROUND indexing job kept alive by a foreground service (adaptive pacing, background " +
+    "priority) for every unindexed/changed photo and video; it returns immediately with the count " +
+    "of queued items, then poll media_index_status {} (running/total/indexed/failed/remaining/" +
+    "elapsed) and stop with media_index_stop {}; media_search {\"query\":\"beach at sunset\",\"top_k\":5,\"tag\":\"\"} does " +
     "semantic text search over the index (optional exact tag filter) and returns ids/titles/tags/uris; " +
     "media_tag {\"id\":\"img_123\",\"tags\":[\"beach\",\"sunset\"],\"append\":false} sets tags; " +
     "media_auto_tag {\"ids\":[],\"limit\":5} asks the local vision Gemma model to caption and tag " +
     "untagged (or given) items; media_list {\"tag\":\"beach\",\"limit\":20} lists indexed items. " +
-    "media_index processes at most ~40 s per call (then reports remaining — call it again to " +
-    "continue; limit ≤ 200), runs at background thread priority with adaptive pauses (stronger when " +
-    "the app is open, the phone is warm or battery is low) so it does not lag the phone. " +
+    "media_index runs at background thread priority with adaptive pauses (350 ms when the app is " +
+    "open, 20 ms in background, 1.2 s when the phone is warm or battery < 15%) so it does not lag " +
+    "the phone. " +
     "rollback_skill on regression. Every save_skill starts an improvement transaction " +
     "(baseline snapshot -> observe): improvement_status {} shows it; after " +
     "3 consecutive failed actions it rolls back automatically, after 5 successful actions it " +

@@ -31,6 +31,7 @@ import android.util.Log
 import android.util.Size
 import com.google.ai.edge.gallery.data.Accelerator
 import com.google.ai.edge.gallery.data.ModelRegistry
+import com.google.ai.edge.gallery.services.AgentBackground
 import com.google.ai.edge.gallery.services.photo.PhotoDescriptionService
 import com.google.ai.edge.gallery.services.semanticretrieval.GemmaEmbeddingModelStore
 import com.google.ai.edge.gallery.services.semanticretrieval.OnDeviceEmbedder
@@ -39,6 +40,8 @@ import java.io.File
 import kotlin.math.sqrt
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 /**
@@ -49,9 +52,7 @@ import kotlinx.coroutines.withContext
 object MediaRagService {
   private const val TAG = "AGMediaRag"
   private const val THUMB_SIZE = 512
-  private const val MAX_LIMIT = 200
   // Soft budget per media_index call so one tool call cannot block the phone for minutes.
-  private const val INDEX_BUDGET_MS = 40_000L
   // Adaptive pause between items: heavier when the user is in the app or the device is warm/low.
   private const val IDLE_FOREGROUND_MS = 350L
   private const val IDLE_BACKGROUND_MS = 20L
@@ -61,15 +62,26 @@ object MediaRagService {
     "Кратко опиши, что на фото, и придумай 3-5 коротких тегов (на языке пользователя). " +
       "Формат ответа строго две строки: первая — теги через запятую, вторая — описание в одном предложении."
 
-  private data class MediaEntry(
+  internal data class MediaEntry(
     val id: String,
     val uri: Uri,
     val kind: String,
     val title: String,
     val dateMs: Long,
+    val bucket: String,
+    val relativePath: String,
   )
 
-  private fun embedder(context: Context): OnDeviceEmbedder? {
+  /** Optional filter chosen by the user/agent when indexing or inspecting the library. */
+  data class MediaFilter(
+    val videos: Boolean = true,
+    val force: Boolean = false,
+    val folder: String = "",
+    val dateFromMs: Long = 0L,
+    val dateToMs: Long = 0L,
+  )
+
+  internal fun embedder(context: Context): OnDeviceEmbedder? {
     val model = ModelRegistry.findFirst { it.name.contains("EmbeddingGemma", ignoreCase = true) }
       ?: return null
     val installed = runCatching { File(model.getPath(context)).exists() }.getOrDefault(false)
@@ -82,85 +94,8 @@ object MediaRagService {
     )
   }
 
-  /** Indexes up to [limit] newest photos/videos (skips already indexed unless [force]). */
-  suspend fun indexAll(
-    context: Context,
-    limit: Int,
-    videos: Boolean,
-    force: Boolean,
-  ): String {
-    val emb = embedder(context) ?: return "failed: EmbeddingGemma model is not downloaded"
-    val max = limit.coerceIn(1, MAX_LIMIT)
-    val entries = withContext(Dispatchers.IO) { queryMedia(context, videos, max) }
-    if (entries.isEmpty()) return "succeeded: no media found (grant photo/video access first)"
-    val store = RagStore(context)
-    var indexed = 0
-    var skipped = 0
-    var failed = 0
-    var processed = 0
-    var remaining = 0
-    val startedAt = SystemClock.elapsedRealtime()
-    val throttled = deviceThrottled(context)
-    val oldPriority = Process.getThreadPriority(Process.myTid())
-    Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
-    try {
-      for ((i, entry) in entries.withIndex()) {
-        // Stop at the time budget after at least one item; the caller continues on the next call.
-        if (processed > 0 && SystemClock.elapsedRealtime() - startedAt >= INDEX_BUDGET_MS) {
-          remaining = entries.size - i
-          break
-        }
-        processed++
-        val existing = store.get(entry.id)
-        if (!force && existing != null && existing.dateMs == entry.dateMs) {
-          skipped++
-          delay(BACKGROUND_PACE_MS)
-          continue
-        }
-        try {
-          val bytes = withContext(Dispatchers.IO) { loadJpegBytes(context, entry.uri) } ?: run {
-            failed++
-            null
-          } ?: continue
-          val embedding = withContext(Dispatchers.IO) { emb.generateImageEmbedding(bytes) }
-          if (embedding == null || embedding.isEmpty()) {
-            failed++
-            continue
-          }
-          store.upsert(
-            RagItem(
-              id = entry.id,
-              uri = entry.uri.toString(),
-              kind = entry.kind,
-              title = entry.title,
-              dateMs = entry.dateMs,
-              description = existing?.description.orEmpty(),
-              tags = existing?.tags.orEmpty(),
-              embedding = embedding,
-              updatedMs = System.currentTimeMillis(),
-            )
-          )
-          indexed++
-        } catch (e: Exception) {
-          Log.w(TAG, "indexing ${entry.id} failed", e)
-          failed++
-        }
-        // Dynamic pacing: yield to the user when the app is in the foreground or when the device
-        // is warm / battery is low, so indexing never makes the phone feel laggy.
-        delay(idlePauseMs(context, throttled))
-      }
-    } finally {
-      Process.setThreadPriority(oldPriority)
-    }
-    val suffix =
-      if (remaining > 0) "; remaining≈$remaining — call media_index again to continue" else ""
-    return "succeeded: indexed=$indexed skipped=$skipped failed=$failed total=${store.count()}$suffix"
-  }
-
-  private const val BACKGROUND_PACE_MS = 30L
-
   /** Pause between items based on foreground state and device condition (thermal / battery). */
-  private fun idlePauseMs(context: Context, throttled: Boolean): Long =
+  internal fun idlePauseMs(context: Context, throttled: Boolean): Long =
     when {
       throttled -> IDLE_THROTTLED_MS
       isAppForeground() -> IDLE_FOREGROUND_MS
@@ -177,7 +112,7 @@ object MediaRagService {
     }
   }
 
-  private fun deviceThrottled(context: Context): Boolean {
+  internal fun deviceThrottled(context: Context): Boolean {
     return try {
       val pm = context.getSystemService(PowerManager::class.java)
       val thermal = pm?.currentThermalStatus ?: PowerManager.THERMAL_STATUS_NONE
@@ -186,6 +121,31 @@ object MediaRagService {
       thermal >= PowerManager.THERMAL_STATUS_MODERATE || battery in 1..15
     } catch (e: Exception) {
       false
+    }
+  }
+
+  /**
+   * Library overview for the agent: total photos/videos, folders (buckets) with counts, date range
+   * and how many items are already indexed. Lets the agent inspect the library first and pass a
+   * folder/date filter to media_index when the user's instruction asks for one.
+   */
+  suspend fun libraryInfo(context: Context, videos: Boolean): String {
+    val entries = withContext(Dispatchers.IO) { queryMedia(context, MediaFilter(videos = videos)) }
+    if (entries.isEmpty()) return "succeeded: no media found (grant photo/video access first)"
+    val images = entries.count { it.kind == "image" }
+    val vids = entries.count { it.kind == "video" }
+    val folders =
+      entries.groupingBy { it.bucket.ifBlank { it.relativePath.ifBlank { "(root)" } } }.eachCount()
+    val indexed = withContext(Dispatchers.IO) { RagStore(context).count() }
+    val dates = entries.map { it.dateMs }
+    val fmt = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US)
+    val top = folders.entries.sortedByDescending { it.value }.take(20)
+      .joinToString("\n") { "  - ${it.key}: ${it.value}" }
+    return buildString {
+      append("succeeded: library images=$images videos=$vids indexed_total=$indexed\n")
+      append("folders (top ${top.count { it == '\n' } + 1}):\n").append(top)
+      append("\nnewest=${fmt.format(java.util.Date(dates.maxOrNull() ?: 0))}")
+      append(" oldest=${fmt.format(java.util.Date(dates.minOrNull() ?: 0))}")
     }
   }
 
@@ -307,10 +267,10 @@ object MediaRagService {
     return "- ${item.id} | ${item.kind} | \"${item.title}\"$s | tags=$tags | uri=${item.uri}$desc"
   }
 
-  private fun queryMedia(context: Context, videos: Boolean, limit: Int): List<MediaEntry> {
+  internal fun queryMedia(context: Context, filter: MediaFilter): List<MediaEntry> {
     val out = ArrayList<MediaEntry>()
     val collections =
-      if (videos) {
+      if (filter.videos) {
         listOf(
           "img" to MediaStore.Images.Media.EXTERNAL_CONTENT_URI,
           "vid" to MediaStore.Video.Media.EXTERNAL_CONTENT_URI,
@@ -318,7 +278,14 @@ object MediaRagService {
       } else {
         listOf("img" to MediaStore.Images.Media.EXTERNAL_CONTENT_URI)
       }
-    val projection = arrayOf(MediaStore.MediaColumns._ID, MediaStore.MediaColumns.DISPLAY_NAME, MediaStore.MediaColumns.DATE_MODIFIED)
+    val projection =
+      arrayOf(
+        MediaStore.MediaColumns._ID,
+        MediaStore.MediaColumns.DISPLAY_NAME,
+        MediaStore.MediaColumns.DATE_MODIFIED,
+        "bucket_display_name",
+        "relative_path",
+      )
     // No SQL LIMIT in sortOrder: some MediaStore implementations (ColorOS) reject it.
     val sort = "${MediaStore.MediaColumns.DATE_MODIFIED} DESC"
     for ((prefix, collection) in collections) {
@@ -327,15 +294,30 @@ object MediaRagService {
           val idIdx = c.getColumnIndexOrThrow(MediaStore.MediaColumns._ID)
           val nameIdx = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DISPLAY_NAME)
           val dateIdx = c.getColumnIndexOrThrow(MediaStore.MediaColumns.DATE_MODIFIED)
-          while (c.moveToNext() && out.size < limit) {
+          val bucketIdx = c.getColumnIndex("bucket_display_name")
+          val pathIdx = c.getColumnIndex("relative_path")
+          while (c.moveToNext()) {
             val mediaId = c.getLong(idIdx)
+            val dateMs = c.getLong(dateIdx) * 1000L
+            val bucket = if (bucketIdx >= 0) c.getString(bucketIdx).orEmpty() else ""
+            val relativePath = if (pathIdx >= 0) c.getString(pathIdx).orEmpty() else ""
+            if (filter.folder.isNotBlank() &&
+              !bucket.contains(filter.folder, ignoreCase = true) &&
+              !relativePath.contains(filter.folder, ignoreCase = true)
+            ) {
+              continue
+            }
+            if (filter.dateFromMs > 0 && dateMs < filter.dateFromMs) continue
+            if (filter.dateToMs > 0 && dateMs > filter.dateToMs) continue
             out.add(
               MediaEntry(
                 id = "${prefix}_$mediaId",
                 uri = ContentUris.withAppendedId(collection, mediaId),
                 kind = if (prefix == "vid") "video" else "image",
                 title = c.getString(nameIdx) ?: "${prefix}_$mediaId",
-                dateMs = c.getLong(dateIdx) * 1000L,
+                dateMs = dateMs,
+                bucket = bucket,
+                relativePath = relativePath,
               )
             )
           }
@@ -344,10 +326,10 @@ object MediaRagService {
         Log.w(TAG, "media query failed ($prefix): ${e.message}")
       }
     }
-    return out.sortedByDescending { it.dateMs }.take(limit)
+    return out.sortedByDescending { it.dateMs }
   }
 
-  private fun loadJpegBytes(context: Context, uri: Uri): ByteArray? {
+  internal fun loadJpegBytes(context: Context, uri: Uri): ByteArray? {
     val bitmap = loadBitmap(context, uri) ?: return null
     val out = ByteArrayOutputStream()
     return if (bitmap.compress(Bitmap.CompressFormat.JPEG, 85, out)) out.toByteArray() else null
@@ -365,4 +347,141 @@ object MediaRagService {
         null
       }
     }
+}
+
+/**
+ * Background media indexing job for large libraries (e.g. 10k photos): runs continuously in the
+ * process (kept alive by [AgentBackground] foreground service) at background thread priority with
+ * adaptive pauses, indexing unindexed/changed photos and videos until done. Progress is exposed
+ * via [status] (also used by the `media_index_status` intent). Resumable: restarting skips what is
+ * already in `media_rag.db`.
+ */
+object MediaIndexJob {
+  data class Progress(
+    val running: Boolean = false,
+    val total: Int = 0,
+    val indexed: Int = 0,
+    val failed: Int = 0,
+    val remaining: Int = 0,
+    val startedAtMs: Long = 0L,
+    val lastError: String = "",
+  )
+
+  private val lock = Any()
+  @Volatile private var progress = Progress()
+  private var job: kotlinx.coroutines.Job? = null
+  private val scope = kotlinx.coroutines.CoroutineScope(
+    kotlinx.coroutines.SupervisorJob() + Dispatchers.IO
+  )
+  private const val TAG = "AGMediaIndexJob"
+
+  fun status(): String {
+    val p = synchronized(lock) { progress }
+    if (p.total == 0 && !p.running) return "indexing job has not been started"
+    val elapsedSec = if (p.startedAtMs > 0) (System.currentTimeMillis() - p.startedAtMs) / 1000 else 0
+    return "running=${p.running} total=${p.total} indexed=${p.indexed} failed=${p.failed} " +
+      "remaining=${p.remaining} elapsed=${elapsedSec}s" +
+      (if (p.lastError.isNotEmpty()) " error=\"${p.lastError}\"" else "")
+  }
+
+  /** Starts (or reports already running) background indexing of all unindexed media. */
+  fun start(context: Context, filter: MediaRagService.MediaFilter): String {
+    val appContext = context.applicationContext
+    synchronized(lock) {
+      if (progress.running) return "already running: " + status()
+    }
+    val emb = MediaRagService.embedder(appContext)
+      ?: return "failed: EmbeddingGemma model is not downloaded"
+    val allEntries = MediaRagService.queryMedia(appContext, filter)
+    if (allEntries.isEmpty()) return "succeeded: no media found (grant photo/video access first)"
+    val store = RagStore(appContext)
+    val known = store.all().associate { it.id to it.dateMs }
+    val candidates = allEntries.filter { filter.force || known[it.id] != it.dateMs }
+    if (candidates.isEmpty()) {
+      return "succeeded: all ${allEntries.size} media items are already indexed (total=${store.count()})"
+    }
+    synchronized(lock) {
+      progress = Progress(
+        running = true,
+        total = candidates.size,
+        remaining = candidates.size,
+        startedAtMs = System.currentTimeMillis(),
+      )
+    }
+    AgentBackground.start(appContext, "media-index-job", "Индексация медиа…")
+    job = scope.launch {
+      val oldPriority = Process.getThreadPriority(Process.myTid())
+      Process.setThreadPriority(Process.THREAD_PRIORITY_BACKGROUND)
+      try {
+        var indexed = 0
+        var failed = 0
+        var remaining = candidates.size
+        for (entry in candidates) {
+          if (!isActive) break
+          try {
+            val bytes = MediaRagService.loadJpegBytes(appContext, entry.uri)
+            val embedding = if (bytes != null) emb.generateImageEmbedding(bytes) else null
+            if (embedding == null || embedding.isEmpty()) {
+              failed++
+            } else {
+              val existing = store.get(entry.id)
+              store.upsert(
+                RagItem(
+                  id = entry.id,
+                  uri = entry.uri.toString(),
+                  kind = entry.kind,
+                  title = entry.title,
+                  dateMs = entry.dateMs,
+                  description = existing?.description.orEmpty(),
+                  tags = existing?.tags.orEmpty(),
+                  embedding = embedding,
+                  updatedMs = System.currentTimeMillis(),
+                )
+              )
+              indexed++
+            }
+          } catch (e: Exception) {
+            Log.w(TAG, "background indexing ${entry.id} failed", e)
+            failed++
+          }
+          remaining--
+          synchronized(lock) {
+            progress = progress.copy(
+              running = true,
+              indexed = indexed,
+              failed = failed,
+              remaining = remaining,
+            )
+          }
+          delay(MediaRagService.idlePauseMs(appContext, MediaRagService.deviceThrottled(appContext)))
+        }
+        synchronized(lock) { progress = progress.copy(running = false, remaining = remaining) }
+      } catch (e: kotlinx.coroutines.CancellationException) {
+        synchronized(lock) { progress = progress.copy(running = false, lastError = "cancelled") }
+      } finally {
+        Process.setThreadPriority(oldPriority)
+        AgentBackground.stop(appContext, "media-index-job")
+      }
+    }
+    val filterNote =
+      listOfNotNull(
+        filter.folder.takeIf { it.isNotBlank() }?.let { "folder=$it" },
+        filter.dateFromMs.takeIf { it > 0 }?.let { "from=$it" },
+        filter.dateToMs.takeIf { it > 0 }?.let { "to=$it" },
+        "videos=${filter.videos}",
+      ).joinToString(", ")
+    return "succeeded: started background indexing of ${candidates.size} items " +
+      "(total matched=${allEntries.size}; $filterNote); poll with media_index_status, stop with media_index_stop"
+  }
+
+  /** Cancels the running background job. */
+  fun stop(context: Context): String {
+    val running = synchronized(lock) { progress.running }
+    job?.cancel()
+    job = null
+    synchronized(lock) { progress = progress.copy(running = false, lastError = "stopped") }
+    AgentBackground.stop(context.applicationContext, "media-index-job")
+    return if (running) "succeeded: indexing job stopped" else "no indexing job running"
+  }
+
 }

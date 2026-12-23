@@ -120,7 +120,10 @@ enum class IntentAction(val action: String) {
   PYTHON_RUN("python_run"),
   PYTHON_PIP("python_pip"),
   DESCRIBE_PHOTO("describe_photo"),
+  MEDIA_LIBRARY("media_library"),
   MEDIA_INDEX("media_index"),
+  MEDIA_INDEX_STATUS("media_index_status"),
+  MEDIA_INDEX_STOP("media_index_stop"),
   MEDIA_SEARCH("media_search"),
   MEDIA_TAG("media_tag"),
   MEDIA_AUTO_TAG("media_auto_tag"),
@@ -354,7 +357,10 @@ object IntentHandler {
       IntentAction.PYTHON_RUN -> PythonIntents.run(context, parameters, actionChannel)
       IntentAction.PYTHON_PIP -> PythonIntents.pip(context, parameters, actionChannel)
       IntentAction.DESCRIBE_PHOTO -> PhotoIntents.describePhoto(context, parameters)
+      IntentAction.MEDIA_LIBRARY -> MediaRagIntents.library(context, parameters, requestPermission)
       IntentAction.MEDIA_INDEX -> MediaRagIntents.index(context, parameters, requestPermission)
+      IntentAction.MEDIA_INDEX_STATUS -> MediaRagIntents.indexStatus()
+      IntentAction.MEDIA_INDEX_STOP -> MediaRagIntents.indexStop(context)
       IntentAction.MEDIA_SEARCH -> MediaRagIntents.search(context, parameters)
       IntentAction.MEDIA_TAG -> MediaRagIntents.tag(context, parameters)
       IntentAction.MEDIA_AUTO_TAG -> MediaRagIntents.autoTag(context, parameters, requestPermission)

@@ -10,13 +10,18 @@ between chats.
 
 ## Workflow
 
-1. **Index** — `media_index {"limit": 100, "videos": true}`: takes the newest photos and videos from
-   MediaStore, embeds a 512px thumbnail of each with EmbeddingGemma-2 (CPU, dim 768) and stores it
-   with metadata (title, date, uri). Already indexed items are skipped unless `force: true`.
-   `limit` ≤ 200; first run needs the photo/video permission (asked automatically). Each call has
-   a soft ~40 s budget and runs at background priority with adaptive pauses (350 ms while the app is
-   visible, 20 ms in background, 1.2 s when the phone is warm or battery < 15%), so the phone stays
-   responsive; the result reports `remaining≈N` — call `media_index` again to continue.
+0. **Inspect the library first** — `media_library {"videos": true}`: returns counts of photos and
+   videos, **folders (buckets) with counts**, date range and how many items are already indexed.
+   Use it to answer "what is on the phone" and to choose a filter when the user's instruction
+   mentions a subset (e.g. "photos from Camera only", "last week", "no videos").
+1. **Index** — `media_index {"videos": true}`: no start limit — scans the entire library (or the
+   filtered subset: `"folder": "Camera"`, `"date_from_ms"`, `"date_to_ms"`, `"force": true` to
+   re-embed, `"videos": false` to skip videos) and starts a **background indexing job**
+   (foreground service, adaptive pacing, background priority) for every unindexed/changed photo
+   and video; it returns immediately with the queued count. Poll `media_index_status {}` for
+   `running/total/indexed/failed/remaining/elapsed` and stop with `media_index_stop {}` if needed.
+   Progress is persisted in `media_rag.db`; an interrupted job resumes on the next `media_index`.
+   First run needs the photo/video permission (asked automatically).
 2. **Search** — `media_search {"query": "sunset on the beach", "top_k": 5}`: embeds the text query
    with the same model and returns the closest items by cosine similarity
    (`- img_123 | image | "title" | score=0.83 | tags=[...] | uri=content://...`). Optional `"tag"`

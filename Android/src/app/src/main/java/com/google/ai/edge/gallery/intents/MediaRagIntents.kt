@@ -20,12 +20,21 @@ import android.Manifest
 import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Log
+import com.google.ai.edge.gallery.services.rag.MediaIndexJob
 import com.google.ai.edge.gallery.services.rag.MediaRagService
 import com.squareup.moshi.JsonClass
 import com.squareup.moshi.Moshi
 
 @JsonClass(generateAdapter = true)
-data class MediaIndexParams(val limit: Int = 100, val videos: Boolean = true, val force: Boolean = false)
+data class MediaIndexParams(
+  val videos: Boolean = true,
+  val force: Boolean = false,
+  val folder: String = "",
+  val date_from_ms: Long = 0L,
+  val date_to_ms: Long = 0L,
+)
+
+@JsonClass(generateAdapter = true) data class MediaLibraryParams(val videos: Boolean = true)
 
 @JsonClass(generateAdapter = true)
 data class MediaSearchParams(val query: String, val top_k: Int = 5, val tag: String = "")
@@ -54,8 +63,32 @@ object MediaRagIntents {
   ): String {
     val params = parse(MediaIndexParams::class.java, parameters) ?: MediaIndexParams()
     ensureMediaPermissions(context, requestPermission, params.videos)?.let { return it }
-    return MediaRagService.indexAll(context, params.limit, params.videos, params.force)
+    // No start limit: always indexes all matching unindexed media in a background job.
+    return MediaIndexJob.start(
+      context,
+      MediaRagService.MediaFilter(
+        videos = params.videos,
+        force = params.force,
+        folder = params.folder.trim(),
+        dateFromMs = params.date_from_ms,
+        dateToMs = params.date_to_ms,
+      ),
+    )
   }
+
+  suspend fun library(
+    context: Context,
+    parameters: String,
+    requestPermission: suspend (String) -> Boolean,
+  ): String {
+    val params = parse(MediaLibraryParams::class.java, parameters) ?: MediaLibraryParams()
+    ensureMediaPermissions(context, requestPermission, params.videos)?.let { return it }
+    return MediaRagService.libraryInfo(context, params.videos)
+  }
+
+  fun indexStatus(): String = MediaIndexJob.status()
+
+  fun indexStop(context: Context): String = MediaIndexJob.stop(context)
 
   suspend fun search(context: Context, parameters: String): String {
     val params =
