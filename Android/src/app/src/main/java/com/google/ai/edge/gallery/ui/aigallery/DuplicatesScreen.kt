@@ -300,6 +300,13 @@ private fun DuplicateGroupCard(
     remember(group, options, favoriteIds) {
       DuplicateFinder.recommendDeleteIds(group, options, favoriteIds).toSet()
     }
+  // Show the item recommended to keep first so its "keep" badge is always visible even in a long
+  // horizontal row (instead of being hidden beyond the screen edge).
+  val orderedItems =
+    remember(group, recommendedDelete) {
+      val keep = group.items.firstOrNull { it.id !in recommendedDelete }
+      if (keep == null) group.items else listOf(keep) + group.items.filter { it.id != keep.id }
+    }
   Card(modifier = Modifier.fillMaxWidth()) {
     Column(modifier = Modifier.padding(10.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
       val header =
@@ -313,7 +320,7 @@ private fun DuplicateGroupCard(
         modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        for (item in group.items) {
+        for (item in orderedItems) {
           val isSelected = item.id in selected
           val isRecDelete = item.id in recommendedDelete
           Column(horizontalAlignment = Alignment.CenterHorizontally) {
