@@ -171,6 +171,11 @@ fun DuplicatesScreen(navigateUp: () -> Unit) {
           }
         },
         actions = {
+          if (selected.isNotEmpty()) {
+            TextButton(onClick = { selected = emptySet() }) {
+              Text(stringResource(R.string.dupes_clear_selection))
+            }
+          }
           TextButton(
             enabled = groups.isNotEmpty(),
             onClick = {
