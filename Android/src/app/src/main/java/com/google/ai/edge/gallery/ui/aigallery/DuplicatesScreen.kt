@@ -24,27 +24,44 @@ import android.util.Size
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.ExpandLess
+import androidx.compose.material.icons.rounded.ExpandMore
+import androidx.compose.material.icons.rounded.MoreVert
+import androidx.compose.material3.BottomAppBar
+import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.CenterAlignedTopAppBar
-import androidx.compose.material3.FilterChip
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
@@ -63,10 +80,16 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.services.rag.DuplicateFinder
@@ -96,7 +119,9 @@ fun DuplicatesScreen(navigateUp: () -> Unit) {
   var selected by remember { mutableStateOf(setOf<String>()) }
   var pendingTrashIds by remember { mutableStateOf(listOf<String>()) }
   var options by remember { mutableStateOf(DuplicateFinder.Options()) }
+  var menuOpen by remember { mutableStateOf(false) }
   var favoriteIds by remember { mutableStateOf(setOf<String>()) }
+  var controlsExpanded by remember { mutableStateOf(true) }
 
   fun analyze(items: List<RagItem>, thr: Float) {
     groups = DuplicateFinder.findGroups(items, thr.toDouble())
@@ -158,12 +183,45 @@ fun DuplicatesScreen(navigateUp: () -> Unit) {
     }
   }
 
+  fun aiRecommend() {
+    scope.launch {
+      val fav = withContext(Dispatchers.IO) { MediaRagService.favoriteIds(context, allItems) }
+      favoriteIds = fav
+      selected =
+        groups.flatMap { group -> DuplicateFinder.recommendDeleteIds(group, options, fav) }.toSet()
+    }
+  }
+
   Scaffold(
+    bottomBar = {
+      if (selected.isNotEmpty()) {
+        BottomAppBar {
+          Text(stringResource(R.string.dupes_selected, selected.size))
+          Spacer(modifier = Modifier.weight(1f))
+          TextButton(onClick = { selected = emptySet() }) {
+            Text(stringResource(R.string.dupes_clear_short))
+          }
+          Button(
+            onClick = { trashSelected() },
+            colors =
+              ButtonDefaults.buttonColors(
+                containerColor = MaterialTheme.colorScheme.error,
+                contentColor = MaterialTheme.colorScheme.onError,
+              ),
+          ) {
+            Text(stringResource(R.string.dupes_trash_bar, selected.size))
+          }
+        }
+      }
+    },
     topBar = {
       CenterAlignedTopAppBar(
         title = { Text(stringResource(R.string.dupes_title)) },
         navigationIcon = {
-          IconButton(onClick = navigateUp) {
+          IconButton(
+            onClick = navigateUp,
+            modifier = Modifier.size(48.dp).testTag("dupes-back"),
+          ) {
             Icon(
               Icons.AutoMirrored.Rounded.ArrowBack,
               contentDescription = stringResource(R.string.close),
@@ -171,48 +229,95 @@ fun DuplicatesScreen(navigateUp: () -> Unit) {
           }
         },
         actions = {
-          if (selected.isNotEmpty()) {
-            TextButton(onClick = { selected = emptySet() }) {
-              Text(stringResource(R.string.dupes_clear_selection))
+          Box {
+            IconButton(
+              onClick = { menuOpen = true },
+              modifier = Modifier.size(48.dp).testTag("dupes-overflow"),
+            ) {
+              Icon(
+                Icons.Rounded.MoreVert,
+                contentDescription = stringResource(R.string.dupes_more_options),
+              )
             }
-          }
-          TextButton(
-            enabled = groups.isNotEmpty(),
-            onClick = {
-              scope.launch {
-                val fav = withContext(Dispatchers.IO) {
-                  MediaRagService.favoriteIds(context, allItems)
-                }
-                favoriteIds = fav
-                selected =
-                  groups.flatMap { group ->
-                    DuplicateFinder.recommendDeleteIds(group, options, fav)
-                  }.toSet()
-              }
-            },
-          ) {
-            Text(stringResource(R.string.dupes_ai_recommend))
-          }
-          TextButton(
-            enabled = selected.isNotEmpty(),
-            onClick = { trashSelected() },
-          ) {
-            Text(stringResource(R.string.dupes_trash_n, selected.size))
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+              DropdownMenuItem(
+                text = { Text(stringResource(R.string.dupes_clear_selection)) },
+                enabled = selected.isNotEmpty(),
+                onClick = {
+                  selected = emptySet()
+                  menuOpen = false
+                },
+              )
+              DropdownMenuItem(
+                text = { Text(stringResource(R.string.dupes_ai_recommend)) },
+                enabled = groups.isNotEmpty(),
+                onClick = {
+                  menuOpen = false
+                  aiRecommend()
+                },
+              )
+            }
           }
         },
       )
     },
   ) { innerPadding ->
     Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
+      val dragThresholdPx = with(LocalDensity.current) { 48.dp.toPx() }
       Row(
-        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+        modifier =
+          Modifier.fillMaxWidth()
+            .height(34.dp)
+            .pointerInput(Unit) {
+              var total = 0f
+              detectVerticalDragGestures(
+                onDragStart = { total = 0f },
+                onVerticalDrag = { change, dragAmount ->
+                  change.consume()
+                  total += dragAmount
+                },
+                onDragEnd = {
+                  if (total < -dragThresholdPx) controlsExpanded = false
+                  else if (total > dragThresholdPx) controlsExpanded = true
+                  total = 0f
+                },
+                onDragCancel = { total = 0f },
+              )
+            }
+            .clickable { controlsExpanded = !controlsExpanded }
+            .padding(horizontal = 12.dp)
+            .testTag("dupes-controls-toggle"),
         verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
-        Column(modifier = Modifier.weight(1f)) {
-          Text(
-            stringResource(R.string.dupes_threshold, threshold),
-            style = MaterialTheme.typography.labelLarge,
-          )
+        Box(
+          modifier =
+            Modifier.width(24.dp)
+              .height(3.dp)
+              .clip(RoundedCornerShape(2.dp))
+              .background(MaterialTheme.colorScheme.outlineVariant)
+        )
+        Text(
+          stringResource(R.string.dupes_threshold, threshold),
+          style = MaterialTheme.typography.labelMedium,
+          modifier = Modifier.weight(1f),
+          maxLines = 1,
+        )
+        Icon(
+          if (controlsExpanded) Icons.Rounded.ExpandLess else Icons.Rounded.ExpandMore,
+          contentDescription = stringResource(R.string.dupes_controls_toggle),
+          modifier = Modifier.size(20.dp),
+        )
+      }
+      AnimatedVisibility(
+        visible = controlsExpanded,
+        enter = expandVertically(),
+        exit = shrinkVertically(),
+      ) {
+        Column(
+          modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp),
+          verticalArrangement = Arrangement.spacedBy(3.dp),
+        ) {
           Slider(
             value = threshold,
             onValueChange = {
@@ -221,41 +326,68 @@ fun DuplicatesScreen(navigateUp: () -> Unit) {
             },
             valueRange = 0.80f..1.0f,
           )
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+          ) {
+            Text(
+              stringResource(R.string.dupes_hint, allItems.size),
+              style = MaterialTheme.typography.bodySmall,
+              color = MaterialTheme.colorScheme.onSurfaceVariant,
+              maxLines = 2,
+              overflow = TextOverflow.Ellipsis,
+              modifier = Modifier.weight(1f),
+            )
+            OutlinedButton(
+              enabled = groups.isNotEmpty(),
+              onClick = { aiRecommend() },
+              contentPadding = PaddingValues(horizontal = 12.dp, vertical = 0.dp),
+              modifier = Modifier.height(34.dp),
+            ) {
+              Text(
+                stringResource(R.string.dupes_ai_recommend),
+                style = MaterialTheme.typography.labelMedium,
+              )
+            }
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            OptionTile(
+              label = stringResource(R.string.dupes_opt_favorite),
+              selected = options.protectFavorites,
+              onClick = { options = options.copy(protectFavorites = !options.protectFavorites) },
+              modifier = Modifier.weight(1f),
+            )
+            OptionTile(
+              label = stringResource(R.string.dupes_opt_camera),
+              selected = options.preferCameraOriginals,
+              onClick = {
+                options = options.copy(preferCameraOriginals = !options.preferCameraOriginals)
+              },
+              modifier = Modifier.weight(1f),
+            )
+          }
+          Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+          ) {
+            OptionTile(
+              label = stringResource(R.string.dupes_opt_resolution),
+              selected = options.preferResolution,
+              onClick = { options = options.copy(preferResolution = !options.preferResolution) },
+              modifier = Modifier.weight(1f),
+            )
+            OptionTile(
+              label = stringResource(R.string.dupes_opt_size),
+              selected = options.preferLargerSize,
+              onClick = { options = options.copy(preferLargerSize = !options.preferLargerSize) },
+              modifier = Modifier.weight(1f),
+            )
+          }
         }
-      }
-      Text(
-        stringResource(R.string.dupes_hint, allItems.size),
-        style = MaterialTheme.typography.bodySmall,
-        color = MaterialTheme.colorScheme.onSurfaceVariant,
-        modifier = Modifier.padding(horizontal = 16.dp),
-      )
-      Row(
-        modifier = Modifier.fillMaxWidth().horizontalScroll(rememberScrollState())
-          .padding(horizontal = 16.dp, vertical = 4.dp),
-        horizontalArrangement = Arrangement.spacedBy(8.dp),
-      ) {
-        FilterChip(
-          selected = options.protectFavorites,
-          onClick = { options = options.copy(protectFavorites = !options.protectFavorites) },
-          label = { Text(stringResource(R.string.dupes_opt_favorite)) },
-        )
-        FilterChip(
-          selected = options.preferCameraOriginals,
-          onClick = {
-            options = options.copy(preferCameraOriginals = !options.preferCameraOriginals)
-          },
-          label = { Text(stringResource(R.string.dupes_opt_camera)) },
-        )
-        FilterChip(
-          selected = options.preferResolution,
-          onClick = { options = options.copy(preferResolution = !options.preferResolution) },
-          label = { Text(stringResource(R.string.dupes_opt_resolution)) },
-        )
-        FilterChip(
-          selected = options.preferLargerSize,
-          onClick = { options = options.copy(preferLargerSize = !options.preferLargerSize) },
-          label = { Text(stringResource(R.string.dupes_opt_size)) },
-        )
       }
       Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
         when {
@@ -290,6 +422,44 @@ fun DuplicatesScreen(navigateUp: () -> Unit) {
         }
       }
     }
+  }
+}
+
+@Composable
+private fun OptionTile(
+  label: String,
+  selected: Boolean,
+  onClick: () -> Unit,
+  modifier: Modifier = Modifier,
+) {
+  val shape = RoundedCornerShape(8.dp)
+  val background =
+    if (selected) MaterialTheme.colorScheme.secondaryContainer else MaterialTheme.colorScheme.surface
+  val foreground =
+    if (selected) MaterialTheme.colorScheme.onSecondaryContainer
+    else MaterialTheme.colorScheme.onSurfaceVariant
+  val borderColor =
+    if (selected) MaterialTheme.colorScheme.secondary
+    else MaterialTheme.colorScheme.outlineVariant
+  Box(
+    modifier =
+      modifier
+        .height(32.dp)
+        .clip(shape)
+        .background(background)
+        .border(1.dp, borderColor, shape)
+        .clickable(onClick = onClick)
+        .padding(horizontal = 6.dp),
+    contentAlignment = Alignment.Center,
+  ) {
+    Text(
+      text = label,
+      style = MaterialTheme.typography.labelSmall,
+      color = foreground,
+      maxLines = 1,
+      overflow = TextOverflow.Ellipsis,
+      textAlign = TextAlign.Center,
+    )
   }
 }
 

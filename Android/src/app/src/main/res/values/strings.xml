@@ -1396,7 +1396,8 @@
   <string name="dupes_title" translatable="true" description="Title of the duplicate cleanup screen.">Duplicates</string>
   <string name="dupes_open" translatable="true" description="Button opening duplicate cleanup from AI Gallery.">Duplicates</string>
   <string name="dupes_threshold" translatable="true" description="Label of the cosine similarity threshold slider.">Similarity threshold: %1$.2f</string>
-  <string name="dupes_hint" translatable="true" description="Hint under the threshold slider.">Analyzed %1$d indexed items. Exact copies (hash) and similar photos (cosine ≥ threshold) are shown.</string>
+  <string name="dupes_hint" translatable="true" description="Hint under the threshold slider.">Analyzed %1$d items · exact copies and similar photos (cos ≥ threshold)</string>
+  <string name="dupes_controls_toggle" translatable="true" description="Toggle collapsing and expanding the duplicate finder options.">Collapse or expand options</string>
   <string name="dupes_ai_recommend" translatable="true" description="Button applying the AI keep/delete recommendation.">AI recommendation</string>
   <string name="dupes_trash_n" translatable="true" description="Button moving the selected items to the MediaStore trash.">To trash (%1$d)</string>
   <string name="dupes_exact" translatable="true" description="Header of a group of exact duplicates.">Exact duplicates (%1$d)</string>
@@ -1406,9 +1407,13 @@
   <string name="dupes_ai_delete" translatable="true" description="Label on a photo the AI recommends deleting.">AI: delete</string>
   <string name="dupes_keep" translatable="true" description="Label on the photo the AI recommends keeping.">keep</string>
   <string name="dupes_clear_selection" translatable="true" description="Button clearing the trash selection on the duplicates screen.">Clear selection</string>
+  <string name="dupes_selected" translatable="true" description="Counter in the contextual bottom bar.">Selected: %1$d</string>
+  <string name="dupes_clear_short" translatable="true" description="Short clear-selection action in the bottom bar.">Clear</string>
+  <string name="dupes_trash_bar" translatable="true" description="Primary action in the contextual bottom bar.">To trash · %1$d</string>
+  <string name="dupes_more_options" translatable="true" description="Overflow menu button on the duplicates screen.">More options</string>
   <string name="dupes_opt_favorite" translatable="true" description="Option: never recommend deleting favorites.">Protect favorites</string>
-  <string name="dupes_opt_camera" translatable="true" description="Option: prefer originals from camera folders.">Prefer Camera originals</string>
-  <string name="dupes_opt_resolution" translatable="true" description="Option: prefer higher resolution when choosing what to keep.">Prefer resolution</string>
-  <string name="dupes_opt_size" translatable="true" description="Option: prefer larger file size when choosing what to keep.">Prefer larger file</string>
+  <string name="dupes_opt_camera" translatable="true" description="Option: prefer originals from camera folders.">Camera originals</string>
+  <string name="dupes_opt_resolution" translatable="true" description="Option: prefer higher resolution when choosing what to keep.">Resolution</string>
+  <string name="dupes_opt_size" translatable="true" description="Option: prefer larger file size when choosing what to keep.">Larger file</string>
 
 </resources>
