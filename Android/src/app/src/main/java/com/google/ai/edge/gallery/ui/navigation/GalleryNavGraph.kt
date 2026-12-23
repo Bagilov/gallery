@@ -83,6 +83,7 @@ import com.google.ai.edge.gallery.ui.modelmanager.GlobalModelManager
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManager
 import com.google.ai.edge.gallery.ui.modelmanager.ModelManagerViewModel
 import com.google.ai.edge.gallery.ui.actions.ActionsScreen
+import com.google.ai.edge.gallery.ui.aigallery.AiGalleryScreen
 import com.google.ai.edge.gallery.ui.applets.AppletsScreen
 import com.google.ai.edge.gallery.ui.notifications.NotificationsScreen
 import kotlinx.coroutines.Dispatchers
@@ -98,6 +99,7 @@ private const val ARG_IMPORT_URL = "import_url"
 private const val ROUTE_NOTIFICATIONS = "notifications"
 private const val ROUTE_ACTIONS = "actions"
 private const val ROUTE_APPLETS = "applets"
+private const val ROUTE_AI_GALLERY = "ai_gallery"
 private const val ENTER_ANIMATION_DURATION_MS = 500
 private val ENTER_ANIMATION_EASING = EaseOutExpo
 private const val ENTER_ANIMATION_DELAY_MS = 100
@@ -210,6 +212,7 @@ fun GalleryNavHost(
         onNotificationsClicked = { navController.navigate(ROUTE_NOTIFICATIONS) },
         onActionsClicked = { navController.navigate(ROUTE_ACTIONS) },
         onAppletsClicked = { navController.navigate(ROUTE_APPLETS) },
+        onAiGalleryClicked = { navController.navigate(ROUTE_AI_GALLERY) },
         onOpenModelChat = { task, model ->
           navController.navigate("$ROUTE_MODEL/${task.id}/${model.name}")
         },
@@ -428,6 +431,15 @@ fun GalleryNavHost(
       exitTransition = { slideDownExit() },
     ) {
       AppletsScreen(navigateUp = { navController.navigateUp() })
+    }
+
+    // AI Gallery page (semantic search + agent tags over the media RAG index).
+    composable(
+      route = ROUTE_AI_GALLERY,
+      enterTransition = { slideUpEnter() },
+      exitTransition = { slideDownExit() },
+    ) {
+      AiGalleryScreen(navigateUp = { navController.navigateUp() })
     }
 
     // Benchmark creation page.

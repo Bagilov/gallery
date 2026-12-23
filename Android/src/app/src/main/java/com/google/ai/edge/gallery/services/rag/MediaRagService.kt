@@ -152,6 +152,55 @@ object MediaRagService {
     }
   }
 
+  /** One search result for the in-app AI Gallery. */
+  data class ScoredItem(val item: RagItem, val score: Double?)
+
+  /** Outcome of a gallery search: an error message, or matched items (null error). */
+  data class SearchOutcome(val error: String?, val items: List<ScoredItem>)
+
+  /**
+   * Structured semantic search for the AI Gallery screen: embeds [query] and returns the closest
+   * indexed items (optionally filtered by exact [tag]).
+   */
+  suspend fun searchItems(
+    context: Context,
+    query: String,
+    topK: Int = 60,
+    tag: String = "",
+  ): SearchOutcome {
+    if (query.isBlank()) return SearchOutcome(null, listItems(context, tag, topK))
+    val emb = embedder(context) ?: return SearchOutcome("EmbeddingGemma model is not downloaded", emptyList())
+    val queryEmbedding =
+      withContext(Dispatchers.IO) { emb.generateTextEmbedding(query) }
+        ?: return SearchOutcome("could not embed the query text", emptyList())
+    val items = withContext(Dispatchers.IO) { RagStore(context).all() }
+    val scored =
+      items
+        .filter { item -> tag.isBlank() || item.tags.any { it.equals(tag, ignoreCase = true) } }
+        .map { item -> ScoredItem(item, cosine(queryEmbedding, item.embedding)) }
+        .sortedByDescending { it.score ?: 0.0 }
+        .take(topK.coerceIn(1, 200))
+    return SearchOutcome(null, scored)
+  }
+
+  /** Structured listing of indexed items for the AI Gallery (optionally by tag). */
+  fun listItems(context: Context, tag: String = "", limit: Int = 200): List<ScoredItem> =
+    RagStore(context)
+      .all()
+      .filter { item -> tag.isBlank() || item.tags.any { it.equals(tag, ignoreCase = true) } }
+      .take(limit.coerceIn(1, 500))
+      .map { ScoredItem(it, null) }
+
+  /** All distinct tags currently stored in the index (for the AI Gallery filter chips). */
+  fun allTags(context: Context): List<String> =
+    RagStore(context)
+      .all()
+      .flatMap { it.tags }
+      .map { it.trim() }
+      .filter { it.isNotEmpty() }
+      .distinct()
+      .sorted()
+
   /** Semantic search over the indexed media; optional exact [tag] filter. */
   suspend fun search(context: Context, query: String, topK: Int, tag: String): String {
     if (query.isBlank()) return "failed: query is required"

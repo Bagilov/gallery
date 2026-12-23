@@ -62,6 +62,7 @@ import androidx.compose.material.icons.automirrored.rounded.ListAlt
 import androidx.compose.material.icons.rounded.Apps
 import androidx.compose.material.icons.rounded.Error
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.Flag
 import androidx.compose.material.icons.rounded.Notifications
 import androidx.compose.material.icons.rounded.Settings
@@ -176,6 +177,7 @@ fun HomeScreen(
   onNotificationsClicked: () -> Unit,
   onActionsClicked: () -> Unit,
   onAppletsClicked: () -> Unit,
+  onAiGalleryClicked: () -> Unit,
   onOpenModelChat: (Task, Model) -> Unit,
   enableAnimation: Boolean,
   modifier: Modifier = Modifier,
@@ -409,7 +411,27 @@ fun HomeScreen(
                     ),
                 )
                 Spacer(modifier = Modifier.width(16.dp))
-                Spacer(modifier = Modifier.weight(1f))
+                SquareDrawerItem(
+                  label = stringResource(R.string.ai_gallery_title),
+                  description = stringResource(R.string.ai_gallery_search_hint),
+                  icon = Icons.Rounded.PhotoLibrary,
+                  onClick = {
+                    scope.launch { drawerState.close() }
+                    scope.launch {
+                      delay(50)
+                      onAiGalleryClicked()
+                    }
+                  },
+                  modifier = Modifier.weight(1f),
+                  iconBrush =
+                    linearGradient(
+                      colors =
+                        listOf(
+                          MaterialTheme.customColors.taskBgGradientColors[3][0],
+                          MaterialTheme.customColors.taskBgGradientColors[3][1],
+                        )
+                    ),
+                )
               }
               val drawerCategories =
                 sortedCategories.mapNotNull { category ->
