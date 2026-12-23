@@ -121,7 +121,10 @@ internal const val RUN_INTENT_PARAMETERS_PARAM_DESCRIPTION =
     "remaining/elapsed) and stop with media_index_stop {}; duplicates (same content: size + " +
     "SHA-256 of head/tail) are skipped and never embedded; media_search {\"query\":\"beach at sunset\",\"top_k\":5,\"tag\":\"\"} does " +
     "semantic text search over the index (optional exact tag filter) and returns ids/titles/tags/uris; " +
-    "media_tag {\"id\":\"img_123\",\"tags\":[\"beach\",\"sunset\"],\"append\":false} sets tags; " +
+    "media_tag {\"id\":\"img_123\",\"tags\":[\"beach\",\"sunset\"],\"append\":false,"+
+    "\"favorite\":true,\"album\":\"beach\"} sets tags and can also mark the item as a MediaStore "+
+    "favorite (shown in the stock gallery 'Favorites') and copy a photo into an album folder "+
+    "'AI Agent - <album>' (shown as an album in the stock gallery); " +
     "media_auto_tag {\"ids\":[],\"limit\":5} asks the local vision Gemma model to caption and tag " +
     "untagged (or given) items; media_list {\"tag\":\"beach\",\"limit\":20} lists indexed items. " +
     "media_index runs at background thread priority with adaptive pauses (350 ms when the app is " +

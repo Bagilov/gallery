@@ -18,6 +18,8 @@ package com.google.ai.edge.gallery.services.rag
 
 import android.app.ActivityManager
 import android.content.ContentUris
+import android.content.ContentValues
+import android.content.Intent
 import android.content.Context
 import android.os.BatteryManager
 import android.os.PowerManager
@@ -228,6 +230,80 @@ object MediaRagService {
     if (items.isEmpty()) return "no indexed media" + (if (tag.isNotBlank()) " with tag '$tag'" else "")
     return "succeeded (total=${store.count()})\n" +
       items.joinToString("\n") { item -> formatItem(item, null) }
+  }
+
+  /**
+   * Marks an indexed item as favorite in MediaStore (`IS_FAVORITE`) so the stock OEM gallery shows
+   * it in its "Favorites" album. Tries a direct update first; if the app does not own the file (or
+   * lacks extra access) falls back to the system `createFavoriteRequest` consent dialog.
+   */
+  fun setFavorite(context: Context, id: String, favorite: Boolean): String {
+    val item = RagStore(context).get(id) ?: return "failed: no indexed media with id '$id'"
+    val uri = Uri.parse(item.uri)
+    val resolver = context.contentResolver
+    val values =
+      ContentValues().apply {
+        put(MediaStore.MediaColumns.IS_FAVORITE, if (favorite) 1 else 0)
+      }
+    try {
+      val updated = resolver.update(uri, values, null, null)
+      if (updated > 0) {
+        return "succeeded: $id favorite=$favorite"
+      }
+    } catch (e: Exception) {
+      Log.w(TAG, "direct favorite update failed: ${e.message}")
+    }
+    return try {
+      val pi = MediaStore.createFavoriteRequest(resolver, listOf(uri), favorite)
+      context.startIntentSender(
+        pi.intentSender,
+        Intent().addFlags(Intent.FLAG_ACTIVITY_NEW_TASK),
+        0,
+        0,
+        0,
+      )
+      "succeeded: requested favorite=$favorite for $id (confirm the system dialog in the gallery/OS)"
+    } catch (e: Exception) {
+      "failed: could not set favorite: ${e.message}"
+    }
+  }
+
+  /**
+   * Copies an indexed photo into a user-visible album folder (`DCIM/MyAlbums/AI Agent - <album>/`)
+   * via MediaStore, so the stock OEM gallery shows a separate album with the agent's tagged items
+   * (ColorOS lists user albums from DCIM/MyAlbums). Videos are not copied.
+   */
+  fun addToAlbum(context: Context, id: String, album: String): String {
+    val clean = album.trim().replace(Regex("[^A-Za-z0-9А-Яа-яЁё _-]"), "_").take(48)
+    if (clean.isEmpty()) return "failed: album name is empty"
+    val item = RagStore(context).get(id) ?: return "failed: no indexed media with id '$id'"
+    if (item.kind != "image") return "failed: album copy supports photos only ($id is ${item.kind})"
+    val resolver = context.contentResolver
+    // ColorOS Gallery lists user albums from DCIM/MyAlbums/<name>/ (and DCIM/<name>/), while
+    // Pictures/<name>/ folders are not shown as albums — verified on the phone.
+    val relativePath = "DCIM/MyAlbums/AI Agent - $clean/"
+    val values =
+      ContentValues().apply {
+        put(MediaStore.MediaColumns.DISPLAY_NAME, item.title)
+        put(MediaStore.MediaColumns.MIME_TYPE, "image/jpeg")
+        put(MediaStore.MediaColumns.RELATIVE_PATH, relativePath)
+        put(MediaStore.MediaColumns.IS_PENDING, 1)
+      }
+    return try {
+      val outUri =
+        resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+          ?: return "failed: MediaStore insert failed"
+      resolver.openInputStream(Uri.parse(item.uri))?.use { input ->
+        resolver.openOutputStream(outUri)?.use { output -> input.copyTo(output) }
+      } ?: return "failed: could not read source image"
+      values.clear()
+      values.put(MediaStore.MediaColumns.IS_PENDING, 0)
+      resolver.update(outUri, values, null, null)
+      "succeeded: copied $id into album 'AI Agent - $clean' ($relativePath)"
+    } catch (e: Exception) {
+      Log.w(TAG, "album copy failed", e)
+      "failed: album copy failed: ${e.message}"
+    }
   }
 
   /** Parses the two-line tagger reply: first line tags, second line description. */

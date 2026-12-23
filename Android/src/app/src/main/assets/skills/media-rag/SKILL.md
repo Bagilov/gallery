@@ -30,7 +30,12 @@ between chats.
    filters by an exact tag.
 3. **Tags**:
    - `media_tag {"id": "img_123", "tags": ["beach", "sunset"], "append": false}` — set (or append)
-     tags manually.
+     tags manually. Optional `"favorite": true` marks the item as a MediaStore favorite (it then
+     appears in the stock OEM gallery's «Избранное/Favorites» album), `"album": "beach"` copies the
+     photo into the album folder `Pictures/AI Agent - beach/` (visible as an album in the stock
+     gallery). Note: the stock gallery's "Details/Сведения" does NOT display EXIF/XMP descriptions;
+     favorites and albums are the visible cross-app mechanisms. `media_auto_tag` results can be
+     pushed to the gallery the same way via a following `media_tag` call with `favorite`/`album`.
    - `media_auto_tag {"ids": [], "limit": 5}` — for the given ids (or the first untagged items)
      the local vision Gemma model produces 3–5 tags and a one-sentence description, stored in the
      index.

@@ -40,7 +40,15 @@ data class MediaIndexParams(
 data class MediaSearchParams(val query: String, val top_k: Int = 5, val tag: String = "")
 
 @JsonClass(generateAdapter = true)
-data class MediaTagParams(val id: String, val tags: List<String>, val append: Boolean = false)
+data class MediaTagParams(
+  val id: String,
+  val tags: List<String> = emptyList(),
+  val append: Boolean = false,
+  /** Also add/remove from MediaStore favorites (visible in the stock gallery "Favorites"). */
+  val favorite: Boolean? = null,
+  /** Also copy the photo into album folder "AI Agent - <album>" visible in the stock gallery. */
+  val album: String = "",
+)
 
 @JsonClass(generateAdapter = true)
 data class MediaAutoTagParams(val ids: List<String> = emptyList(), val limit: Int = 5)
@@ -101,7 +109,16 @@ object MediaRagIntents {
     val params =
       parse(MediaTagParams::class.java, parameters)
         ?: return "failed: invalid media_tag parameters"
-    return MediaRagService.tag(context, params.id.trim(), params.tags, params.append)
+    val parts = mutableListOf<String>()
+    if (params.tags.isNotEmpty()) {
+      parts.add(MediaRagService.tag(context, params.id.trim(), params.tags, params.append))
+    }
+    params.favorite?.let { parts.add(MediaRagService.setFavorite(context, params.id.trim(), it)) }
+    if (params.album.isNotBlank()) {
+      parts.add(MediaRagService.addToAlbum(context, params.id.trim(), params.album))
+    }
+    if (parts.isEmpty()) return "failed: nothing to do (pass tags, favorite or album)"
+    return parts.joinToString("\n")
   }
 
   suspend fun autoTag(
