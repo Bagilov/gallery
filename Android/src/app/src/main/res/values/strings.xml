@@ -1388,6 +1388,11 @@
   <string name="ai_gallery_indexing" translatable="true" description="Button label while background indexing is running.">Indexing…</string>
   <string name="ai_gallery_search_hint" translatable="true" description="Placeholder of the natural-language media search field.">e.g. black terrier next to a cat</string>
   <string name="ai_gallery_search" translatable="true" description="Button running the media search.">Search</string>
+  <string name="ai_gallery_loading" translatable="true" description="Loading indicator text in the AI Gallery.">Loading gallery…</string>
+  <string name="ai_gallery_threshold" translatable="true" description="Label of the minimum cosine similarity slider in AI Gallery search.">Similarity threshold: %1$.2f</string>
+  <string name="ai_gallery_threshold_hint" translatable="true" description="Hint under the AI Gallery search threshold slider.">Matched %1$d of %2$d candidates · cos ≥ %3$.2f</string>
+  <string name="ai_gallery_below_threshold" translatable="true" description="Empty state when results are filtered out by the similarity threshold.">Nothing at similarity ≥ %1$.2f — lower the threshold</string>
+  <string name="ai_gallery_controls_toggle" translatable="true" description="Toggle collapsing and expanding AI Gallery search options.">Collapse or expand search options</string>
   <string name="ai_gallery_all" translatable="true" description="Tag filter chip showing all media.">All</string>
   <string name="ai_gallery_empty" translatable="true" description="Empty state of the AI Gallery results.">No matching photos yet — index your media first</string>
   <string name="ai_gallery_error" translatable="true" description="Error message in the AI Gallery.">Search error: %1$s</string>
@@ -1462,4 +1467,9 @@
   <string name="ai_gallery_extract_photos" translatable="true" description="AI Gallery overflow action: extract text from photos.">Extract text from photos (%1$d)</string>
   <string name="ai_gallery_extract_text" translatable="true" description="AI Gallery photo detail action: recognize text.">Extract text</string>
   <string name="ai_gallery_extract_started" translatable="true" description="Toast after starting OCR from AI Gallery.">Recognizing text in the background…</string>
+  <string name="ai_gallery_backup_export" translatable="true" description="AI Gallery overflow action: save metadata backup via system file picker.">Save metadata backup…</string>
+  <string name="ai_gallery_backup_import" translatable="true" description="AI Gallery overflow action: restore metadata backup via system file picker.">Restore metadata from file…</string>
+  <string name="ai_gallery_backup_exported" translatable="true" description="Toast after saving metadata backup with entry count.">Metadata backup saved: %1$d entries</string>
+  <string name="ai_gallery_backup_restored" translatable="true" description="Toast after restoring metadata backup: matched, pending, skipped counts.">Metadata restored: matched %1$d, pending %2$d, skipped %3$d</string>
+  <string name="ai_gallery_backup_failed" translatable="true" description="Toast when a metadata backup operation fails.">Metadata backup error: %1$s</string>
 </resources>

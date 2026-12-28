@@ -178,6 +178,37 @@ object MediaRagService {
   /** Outcome of a gallery search: an error message, or matched items (null error). */
   data class SearchOutcome(val error: String?, val items: List<ScoredItem>)
 
+  /** One page of gallery items (newest first, metadata only) and whether more rows exist. */
+  data class GalleryPage(val items: List<ScoredItem>, val hasMore: Boolean)
+
+  /**
+   * Keeps search hits with cosine similarity at least [minScore], preserving ranking, and caps
+   * the result to [limit]. Items without a score (plain listings) are excluded.
+   */
+  fun filterByScore(
+    items: List<ScoredItem>,
+    minScore: Double,
+    limit: Int = 200,
+  ): List<ScoredItem> =
+    items.filter { (it.score ?: 0.0) >= minScore }.take(limit.coerceIn(1, 500))
+
+  /**
+   * Loads one page of indexed media for browsing in the AI Gallery without reading embeddings, so
+   * the first screen of photos is available immediately and further pages can be appended.
+   */
+  suspend fun galleryPage(
+    context: Context,
+    tag: String = "",
+    limit: Int = 60,
+    offset: Int = 0,
+  ): GalleryPage =
+    withContext(Dispatchers.IO) {
+      val safeLimit = limit.coerceIn(1, 200)
+      val rows = RagStore(context).metadataPage(safeLimit + 1, offset.coerceAtLeast(0), tag)
+      val hasMore = rows.size > safeLimit
+      GalleryPage(rows.take(safeLimit).map { ScoredItem(it, null) }, hasMore)
+    }
+
   /**
    * Structured semantic search for the AI Gallery screen: embeds [query] and returns the closest
    * indexed items (optionally filtered by exact [tag]).
@@ -187,23 +218,29 @@ object MediaRagService {
     query: String,
     topK: Int = 60,
     tag: String = "",
-  ): SearchOutcome {
-    if (query.isBlank()) return SearchOutcome(null, listItems(context, tag, topK))
-    val emb = embedder(context) ?: return SearchOutcome("EmbeddingGemma model is not downloaded", emptyList())
-    val queryEmbedding =
-      withContext(Dispatchers.IO) { emb.generateTextEmbedding(query) }
-        ?: return SearchOutcome("could not embed the query text", emptyList())
-    val items = withContext(Dispatchers.IO) { RagStore(context).all() }
-    val scored =
-      items
-        .filter { item -> tag.isBlank() || item.tags.any { it.equals(tag, ignoreCase = true) } }
-        .map { item -> ScoredItem(item, cosine(queryEmbedding, item.embedding)) }
-        .sortedByDescending { it.score ?: 0.0 }
-        .take(topK.coerceIn(1, 200))
-    return SearchOutcome(null, scored)
-  }
+  ): SearchOutcome =
+    withContext(Dispatchers.IO) {
+      if (query.isBlank()) {
+        val page = galleryPage(context, tag, topK.coerceIn(1, 200), 0)
+        return@withContext SearchOutcome(null, page.items)
+      }
+      val emb =
+        embedder(context)
+          ?: return@withContext SearchOutcome("EmbeddingGemma model is not downloaded", emptyList())
+      val queryEmbedding =
+        emb.generateTextEmbedding(query)
+          ?: return@withContext SearchOutcome("could not embed the query text", emptyList())
+      val items = RagStore(context).all()
+      val scored =
+        items
+          .filter { item -> tag.isBlank() || item.tags.any { it.equals(tag, ignoreCase = true) } }
+          .map { item -> ScoredItem(item, cosine(queryEmbedding, item.embedding)) }
+          .sortedByDescending { it.score ?: 0.0 }
+          .take(topK.coerceIn(1, 200))
+      SearchOutcome(null, scored)
+    }
 
-  /** Structured listing of indexed items for the AI Gallery (optionally by tag). */
+  /** Structured listing of indexed items (optionally by tag), including embeddings. */
   fun listItems(context: Context, tag: String = "", limit: Int = 200): List<ScoredItem> =
     RagStore(context)
       .all()
@@ -212,14 +249,7 @@ object MediaRagService {
       .map { ScoredItem(it, null) }
 
   /** All distinct tags currently stored in the index (for the AI Gallery filter chips). */
-  fun allTags(context: Context): List<String> =
-    RagStore(context)
-      .all()
-      .flatMap { it.tags }
-      .map { it.trim() }
-      .filter { it.isNotEmpty() }
-      .distinct()
-      .sorted()
+  fun allTags(context: Context): List<String> = RagStore(context).allTags()
 
   /** Semantic search over the indexed media; optional exact [tag] filter. */
   suspend fun search(context: Context, query: String, topK: Int, tag: String): String {
@@ -662,6 +692,8 @@ object MediaIndexJob {
                 failed++
               } else {
                 val existing = store.get(entry.id)
+                val pending =
+                  store.findPendingMeta(hash.orEmpty(), entry.title, entry.sizeBytes)
                 store.upsert(
                   RagItem(
                     id = entry.id,
@@ -669,8 +701,11 @@ object MediaIndexJob {
                     kind = entry.kind,
                     title = entry.title,
                     dateMs = entry.dateMs,
-                    description = existing?.description.orEmpty(),
-                    tags = existing?.tags.orEmpty(),
+                    description =
+                      existing?.description?.takeIf { it.isNotBlank() }.orEmpty().ifBlank {
+                        pending?.description.orEmpty()
+                      },
+                    tags = MetadataBackup.mergeTags(existing?.tags.orEmpty(), pending?.tags.orEmpty()),
                     embedding = embedding,
                     updatedMs = System.currentTimeMillis(),
                     contentHash = hash.orEmpty(),
@@ -680,6 +715,7 @@ object MediaIndexJob {
                     bucket = entry.bucket,
                   )
                 )
+                if (pending != null) store.deletePendingMeta(pending.mapKey)
                 if (hash != null) hashOwner[hash] = entry.id
                 indexed++
               }

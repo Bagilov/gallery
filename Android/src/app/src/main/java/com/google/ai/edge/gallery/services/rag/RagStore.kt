@@ -73,6 +73,24 @@ class RagStore(context: Context) :
       """.trimIndent()
     )
     db.execSQL("CREATE INDEX IF NOT EXISTS idx_media_hash ON $TABLE(content_hash)")
+    createPendingMetaTable(db)
+  }
+
+  private fun createPendingMetaTable(db: SQLiteDatabase) {
+    db.execSQL(
+      """
+      CREATE TABLE IF NOT EXISTS $PENDING_TABLE (
+        map_key TEXT PRIMARY KEY,
+        content_hash TEXT NOT NULL DEFAULT '',
+        title TEXT NOT NULL DEFAULT '',
+        size_bytes INTEGER NOT NULL DEFAULT 0,
+        tags TEXT NOT NULL DEFAULT '',
+        description TEXT NOT NULL DEFAULT '',
+        updated_ms INTEGER NOT NULL DEFAULT 0
+      )
+      """
+        .trimIndent()
+    )
   }
 
   override fun onUpgrade(db: SQLiteDatabase, oldVersion: Int, newVersion: Int) {
@@ -85,6 +103,9 @@ class RagStore(context: Context) :
       db.execSQL("ALTER TABLE $TABLE ADD COLUMN width INTEGER NOT NULL DEFAULT 0")
       db.execSQL("ALTER TABLE $TABLE ADD COLUMN height INTEGER NOT NULL DEFAULT 0")
       db.execSQL("ALTER TABLE $TABLE ADD COLUMN bucket TEXT NOT NULL DEFAULT ''")
+    }
+    if (oldVersion < 4) {
+      createPendingMetaTable(db)
     }
   }
 
@@ -120,6 +141,166 @@ class RagStore(context: Context) :
       val out = ArrayList<RagItem>()
       while (c.moveToNext()) out.add(c.toItem())
       out
+    }
+
+  /** All rows ordered by date without decoding embedding blobs. */
+  fun allMetadata(): List<RagItem> =
+    readableDatabase
+      .query(TABLE, META_COLUMNS, null, null, null, null, "date_ms DESC")
+      .use { c ->
+        val out = ArrayList<RagItem>()
+        while (c.moveToNext()) out.add(c.toItem())
+        out
+      }
+
+  /** Metadata restored from a backup for an item that has not been indexed yet. */
+  data class PendingMeta(
+    val mapKey: String,
+    val contentHash: String,
+    val title: String,
+    val sizeBytes: Long,
+    val tags: List<String>,
+    val description: String,
+  )
+
+  /** Stores backup metadata until the matching media item gets indexed. */
+  fun upsertPendingMeta(
+    contentHash: String,
+    title: String,
+    sizeBytes: Long,
+    tags: List<String>,
+    description: String,
+    updatedMs: Long,
+  ) {
+    val values =
+      ContentValues().apply {
+        put("map_key", pendingKey(contentHash, title, sizeBytes))
+        put("content_hash", contentHash)
+        put("title", title)
+        put("size_bytes", sizeBytes)
+        put("tags", tags.joinToString(","))
+        put("description", description)
+        put("updated_ms", updatedMs)
+      }
+    writableDatabase.insertWithOnConflict(
+      PENDING_TABLE,
+      null,
+      values,
+      SQLiteDatabase.CONFLICT_REPLACE,
+    )
+  }
+
+  /** Finds pending backup metadata by content hash first, then by file name (and size if known). */
+  fun findPendingMeta(contentHash: String, title: String, sizeBytes: Long): PendingMeta? {
+    if (contentHash.isNotEmpty()) {
+      readableDatabase
+        .query(
+          PENDING_TABLE,
+          null,
+          "content_hash = ?",
+          arrayOf(contentHash),
+          null,
+          null,
+          "updated_ms DESC",
+          "1",
+        )
+        .use { c -> if (c.moveToFirst()) return c.toPendingMeta() }
+    }
+    if (title.isBlank()) return null
+    val selection = if (sizeBytes > 0) "lower(title) = ? AND size_bytes = ?" else "lower(title) = ?"
+    val args =
+      if (sizeBytes > 0) arrayOf(title.lowercase(), sizeBytes.toString())
+      else arrayOf(title.lowercase())
+    readableDatabase
+      .query(PENDING_TABLE, null, selection, args, null, null, "updated_ms DESC", "1")
+      .use { c -> if (c.moveToFirst()) return c.toPendingMeta() }
+    return null
+  }
+
+  /** Removes a pending backup entry once its metadata has been applied to an indexed item. */
+  fun deletePendingMeta(mapKey: String) {
+    writableDatabase.delete(PENDING_TABLE, "map_key = ?", arrayOf(mapKey))
+  }
+
+  private fun Cursor.toPendingMeta(): PendingMeta =
+    PendingMeta(
+      mapKey = getString(getColumnIndexOrThrow("map_key")),
+      contentHash = getString(getColumnIndexOrThrow("content_hash")),
+      title = getString(getColumnIndexOrThrow("title")),
+      sizeBytes = getLong(getColumnIndexOrThrow("size_bytes")),
+      tags =
+        getString(getColumnIndexOrThrow("tags"))
+          .split(',')
+          .map { it.trim() }
+          .filter { it.isNotEmpty() },
+      description = getString(getColumnIndexOrThrow("description")),
+    )
+
+  private fun pendingKey(contentHash: String, title: String, sizeBytes: Long): String =
+    if (contentHash.isNotEmpty()) "h:$contentHash" else "t:${title.lowercase()}|$sizeBytes"
+
+  /**
+   * One metadata page (newest first) without decoding embedding blobs. When [tag] is non-blank,
+   * only rows with that exact tag (case-insensitive) are returned.
+   */
+  fun metadataPage(limit: Int, offset: Int = 0, tag: String = ""): List<RagItem> {
+    val safeLimit = limit.coerceAtLeast(1)
+    val safeOffset = offset.coerceAtLeast(0)
+    val cleanTag = tag.trim()
+    if (cleanTag.isEmpty()) {
+      return readableDatabase
+        .query(
+          TABLE,
+          META_COLUMNS,
+          null,
+          null,
+          null,
+          null,
+          "date_ms DESC",
+          "$safeLimit OFFSET $safeOffset",
+        )
+        .use { c ->
+          val out = ArrayList<RagItem>(safeLimit)
+          while (c.moveToNext()) out.add(c.toItem())
+          out
+        }
+    }
+    return readableDatabase
+      .query(
+        TABLE,
+        META_COLUMNS,
+        "lower(tags) LIKE ?",
+        arrayOf("%${cleanTag.lowercase()}%"),
+        null,
+        null,
+        "date_ms DESC",
+      )
+      .use { c ->
+        val out = ArrayList<RagItem>(safeLimit)
+        val tagsIndex = c.getColumnIndexOrThrow("tags")
+        var matched = 0
+        while (c.moveToNext()) {
+          val tags = c.getString(tagsIndex).split(',').map { it.trim() }
+          if (tags.none { it.equals(cleanTag, ignoreCase = true) }) continue
+          if (matched++ < safeOffset) continue
+          out.add(c.toItem())
+          if (out.size >= safeLimit) break
+        }
+        out
+      }
+  }
+
+  /** All distinct non-empty tags across indexed media, without reading embedding blobs. */
+  fun allTags(): List<String> =
+    readableDatabase.rawQuery("SELECT tags FROM $TABLE", null).use { c ->
+      val out = mutableSetOf<String>()
+      while (c.moveToNext()) {
+        for (tag in c.getString(0).split(',')) {
+          val clean = tag.trim()
+          if (clean.isNotEmpty()) out.add(clean)
+        }
+      }
+      out.sorted()
     }
 
   fun count(): Int =
@@ -171,7 +352,7 @@ class RagStore(context: Context) :
   }
 
   private fun Cursor.toItem(): RagItem {
-    val blob = getBlob(getColumnIndexOrThrow("embedding"))
+    val embeddingIndex = getColumnIndex("embedding")
     return RagItem(
       id = getString(getColumnIndexOrThrow("id")),
       uri = getString(getColumnIndexOrThrow("uri")),
@@ -184,7 +365,7 @@ class RagStore(context: Context) :
           .split(',')
           .map { it.trim() }
           .filter { it.isNotEmpty() },
-      embedding = bytesToFloats(blob),
+      embedding = if (embeddingIndex >= 0) bytesToFloats(getBlob(embeddingIndex)) else FloatArray(0),
       updatedMs = getLong(getColumnIndexOrThrow("updated_ms")),
       contentHash =
         getColumnIndex("content_hash").let { if (it >= 0) getString(it).orEmpty() else "" },
@@ -197,19 +378,35 @@ class RagStore(context: Context) :
 
   companion object {
     private const val DB_NAME = "media_rag.db"
-    private const val DB_VERSION = 3
+    private const val DB_VERSION = 4
     private const val TABLE = "media"
+    private const val PENDING_TABLE = "meta_pending"
+    private val META_COLUMNS =
+      arrayOf(
+        "id",
+        "uri",
+        "kind",
+        "title",
+        "date_ms",
+        "description",
+        "tags",
+        "updated_ms",
+        "content_hash",
+        "size_bytes",
+        "width",
+        "height",
+        "bucket",
+      )
 
     internal fun floatsToBytes(values: FloatArray): ByteArray {
       val buffer = ByteBuffer.allocate(values.size * 4).order(ByteOrder.LITTLE_ENDIAN)
-      for (v in values) buffer.putFloat(v)
+      buffer.asFloatBuffer().put(values)
       return buffer.array()
     }
 
     internal fun bytesToFloats(bytes: ByteArray): FloatArray {
-      val buffer = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
       val out = FloatArray(bytes.size / 4)
-      for (i in out.indices) out[i] = buffer.float
+      ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN).asFloatBuffer().get(out)
       return out
     }
   }
