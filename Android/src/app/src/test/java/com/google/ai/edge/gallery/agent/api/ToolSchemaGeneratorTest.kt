@@ -25,7 +25,7 @@ class ToolSchemaGeneratorTest {
   @Test
   fun schemasFor_converts_method_names_to_snake_case() {
     val schemas = ToolSchemaGenerator.schemasFor(listOf(TestToolSet()))
-    assertEquals(setOf("echo_text", "greet"), schemas.map { it.name }.toSet())
+    assertEquals(setOf("echo_text", "join_tags", "greet"), schemas.map { it.name }.toSet())
   }
 
   @Test
@@ -59,6 +59,31 @@ class ToolSchemaGeneratorTest {
     val result = ToolSchemaGenerator.invoke(listOf(tool), "echo_text", """{"text":"hi"}""")
     assertTrue(result, result.contains("hi"))
     assertEquals(listOf("hi|false"), tool.invocations)
+  }
+
+  @Test
+  fun invoke_serializes_object_argument_for_string_parameter() = runBlocking {
+    val tool = TestToolSet()
+    val result =
+      ToolSchemaGenerator.invoke(
+        listOf(tool),
+        "echo_text",
+        """{"text":{"intent":"install_applet","value":1},"loud":false}""",
+      )
+    assertTrue(result, result.contains("install_applet"))
+    assertEquals(listOf("""{"intent":"install_applet","value":1}|false"""), tool.invocations)
+  }
+
+  @Test
+  fun invoke_serializes_non_primitive_list_items() = runBlocking {
+    val tool = TestToolSet()
+    val result =
+      ToolSchemaGenerator.invoke(
+        listOf(tool),
+        "join_tags",
+        """{"tags":["a",{"b":1}]}""",
+      )
+    assertEquals("a|{\"b\":1}", result)
   }
 
   @Test

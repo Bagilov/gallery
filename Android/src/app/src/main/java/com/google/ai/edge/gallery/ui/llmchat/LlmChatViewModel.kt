@@ -610,6 +610,12 @@ open class LlmChatViewModelBase(
     // Show error message.
     addMessage(model = model, message = ChatMessageError(content = errorMessage))
 
+    // API executors keep conversation history in memory across failed turns. Cleaning them up here
+    // would erase the session context, so only local runtimes get the recovery re-initialization.
+    if (!runtimeExecutor.resetsSessionOnError) {
+      return
+    }
+
     // Clean up and re-initialize.
     viewModelScope.launch(Dispatchers.Default) {
       modelManagerViewModel.cleanupModel(

@@ -50,6 +50,9 @@ class RoutingAgentRuntimeExecutor(
   override val acceleratorLabel: String
     get() = if (registry.activeProvider != null) "API" else ""
 
+  override val resetsSessionOnError: Boolean
+    get() = activeExecutor().resetsSessionOnError
+
   override suspend fun initialize(
     context: Context,
     config: AgentRuntimeConfig,

@@ -60,6 +60,14 @@ interface AgentRuntimeExecutor {
     get() = ""
 
   /**
+   * Whether a failed turn should tear down and reinitialize the executor/session. Local runtimes
+   * use this to recover from bad inference state; remote API executors keep their in-memory
+   * conversation history across turn errors and should not be reset.
+   */
+  val resetsSessionOnError: Boolean
+    get() = true
+
+  /**
    * Initializes the underlying model engine, tool dispatcher, and prompt context for an agent
    * session.
    *

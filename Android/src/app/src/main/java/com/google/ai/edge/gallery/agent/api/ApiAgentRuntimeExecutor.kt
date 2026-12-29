@@ -72,6 +72,9 @@ class ApiAgentRuntimeExecutor(
   override val activeSessionId: String?
     get() = sessionConfig?.sessionId
 
+  override val resetsSessionOnError: Boolean
+    get() = false
+
   override suspend fun initialize(
     context: Context,
     config: AgentRuntimeConfig,

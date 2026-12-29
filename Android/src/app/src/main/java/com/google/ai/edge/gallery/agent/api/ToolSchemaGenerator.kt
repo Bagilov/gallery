@@ -133,10 +133,20 @@ object ToolSchemaGenerator {
       Double::class -> element.asDouble
       Float::class -> element.asFloat
       List::class ->
-        if (element.isJsonArray) element.asJsonArray.map { it.asString } else listOf(element.asString)
-      else -> element.asString
+        if (element.isJsonArray) element.asJsonArray.map { it.toArgumentString() }
+        else listOf(element.toArgumentString())
+      else -> element.toArgumentString()
     }
   }
+
+  /**
+   * Converts a value for a string-typed tool parameter. Some OpenAI-compatible models emit a
+   * JSON object/array for parameters described as a JSON string (e.g. `run_intent`'s `parameters`).
+   * `JsonElement.asString` throws `UnsupportedOperationException("JsonObject")` for non-primitives,
+   * so serialize such values back to JSON text instead of failing the whole agent turn.
+   */
+  private fun JsonElement.toArgumentString(): String =
+    if (isJsonPrimitive) asString else toString()
 
   private fun defaultFor(type: KType): Any? =
     when (type.classifier) {

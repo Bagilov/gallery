@@ -103,6 +103,10 @@ class TestToolSet : ToolDefinition {
     return mapOf("status" to "succeeded", "result" to if (loud) text.uppercase() else text)
   }
 
+  @Tool(description = "Join tags with a pipe.")
+  fun joinTags(@ToolParam(description = "Tags to join.") tags: List<String>): String =
+    tags.joinToString("|")
+
   @Tool(description = "Return a constant greeting.")
   fun greet(): String = "hello"
 }
