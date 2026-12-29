@@ -17,8 +17,10 @@
 package com.google.ai.edge.gallery.ui.people
 
 import android.Manifest
+import android.content.Intent
 import android.content.pm.PackageManager
-import android.widget.Toast
+import android.net.Uri
+import android.provider.Settings
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
@@ -47,7 +49,10 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
@@ -62,7 +67,11 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
@@ -89,12 +98,18 @@ fun PeopleScreen(navigateUp: () -> Unit, onOpenPerson: (Long) -> Unit) {
   val scope = rememberCoroutineScope()
   val lifecycleOwner = LocalLifecycleOwner.current
   val store = remember { FaceStore(context.applicationContext) }
+  val snackbarHostState = remember { SnackbarHostState() }
   var collections by remember { mutableStateOf(listOf<PersonCollection>()) }
   var refreshTick by remember { mutableIntStateOf(0) }
   var showHidden by remember { mutableStateOf(false) }
   var menuOpen by remember { mutableStateOf(false) }
-  var running by remember { mutableStateOf(FaceIndexJob.status().contains("running=true")) }
-  var statusText by remember { mutableStateOf(FaceIndexJob.status()) }
+  var permissionDenied by remember { mutableStateOf(false) }
+  var indexProgress by remember { mutableStateOf(FaceIndexJob.snapshot()) }
+  val running = indexProgress.running
+
+  fun showMessage(message: String) {
+    scope.launch { snackbarHostState.showSnackbar(message) }
+  }
 
   DisposableEffect(lifecycleOwner, store) {
     val observer = LifecycleEventObserver { _, event ->
@@ -110,12 +125,12 @@ fun PeopleScreen(navigateUp: () -> Unit, onOpenPerson: (Long) -> Unit) {
 
   fun startIndex() {
     scope.launch {
+      permissionDenied = false
       val message =
         withContext(Dispatchers.IO) { FaceIndexJob.start(context, FaceFilter()) }
-      statusText = FaceIndexJob.status()
-      running = statusText.contains("running=true")
-      if (!running && message.startsWith("failed")) {
-        Toast.makeText(context, message, Toast.LENGTH_LONG).show()
+      indexProgress = FaceIndexJob.snapshot()
+      if (!indexProgress.running && message.startsWith("failed")) {
+        showMessage(message)
       }
       refreshTick++
     }
@@ -126,7 +141,7 @@ fun PeopleScreen(navigateUp: () -> Unit, onOpenPerson: (Long) -> Unit) {
       if (granted) {
         startIndex()
       } else {
-        Toast.makeText(context, R.string.people_permission_denied, Toast.LENGTH_SHORT).show()
+        permissionDenied = true
       }
     }
 
@@ -137,9 +152,8 @@ fun PeopleScreen(navigateUp: () -> Unit, onOpenPerson: (Long) -> Unit) {
     if (!running) return@LaunchedEffect
     while (isActive) {
       delay(1000)
-      statusText = FaceIndexJob.status()
-      if (!statusText.contains("running=true")) {
-        running = false
+      indexProgress = FaceIndexJob.snapshot()
+      if (!indexProgress.running) {
         refreshTick++
         break
       }
@@ -147,6 +161,7 @@ fun PeopleScreen(navigateUp: () -> Unit, onOpenPerson: (Long) -> Unit) {
   }
 
   Scaffold(
+    snackbarHost = { SnackbarHost(snackbarHostState) },
     topBar = {
       CenterAlignedTopAppBar(
         title = { Text(stringResource(R.string.people_title)) },
@@ -154,7 +169,7 @@ fun PeopleScreen(navigateUp: () -> Unit, onOpenPerson: (Long) -> Unit) {
           IconButton(onClick = navigateUp) {
             Icon(
               Icons.AutoMirrored.Rounded.ArrowBack,
-              contentDescription = stringResource(R.string.close),
+              contentDescription = stringResource(R.string.cd_navigate_back_icon),
             )
           }
         },
@@ -194,8 +209,7 @@ fun PeopleScreen(navigateUp: () -> Unit, onOpenPerson: (Long) -> Unit) {
                     menuOpen = false
                     scope.launch {
                       withContext(Dispatchers.IO) { FaceIndexJob.stop(context) }
-                      statusText = FaceIndexJob.status()
-                      running = false
+                      indexProgress = FaceIndexJob.snapshot()
                       refreshTick++
                     }
                   },
@@ -222,19 +236,65 @@ fun PeopleScreen(navigateUp: () -> Unit, onOpenPerson: (Long) -> Unit) {
   ) { innerPadding ->
     Column(modifier = Modifier.fillMaxSize().padding(innerPadding)) {
       if (running) {
-        LinearProgressIndicator(modifier = Modifier.fillMaxWidth())
+        val progressText =
+          if (indexProgress.total > 0) {
+            stringResource(
+              R.string.people_indexing_progress,
+              indexProgress.processed,
+              indexProgress.total,
+            )
+          } else {
+            stringResource(R.string.people_indexing)
+          }
+        LinearProgressIndicator(
+          progress = {
+            if (indexProgress.total > 0) {
+              indexProgress.processed.toFloat() / indexProgress.total
+            } else {
+              0f
+            }
+          },
+          modifier =
+            Modifier.fillMaxWidth().semantics { contentDescription = progressText },
+        )
         Text(
-          text = statusText,
+          text = progressText,
           style = MaterialTheme.typography.bodySmall,
           modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp),
         )
       }
-      if (collections.isEmpty()) {
+      if (collections.isEmpty() && !running) {
         Box(modifier = Modifier.fillMaxSize().padding(24.dp), contentAlignment = Alignment.Center) {
-          Text(
-            text = stringResource(R.string.people_empty),
-            style = MaterialTheme.typography.bodyLarge,
-          )
+          Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp),
+          ) {
+            if (permissionDenied) {
+              Text(
+                text = stringResource(R.string.people_permission_denied),
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+              )
+              OutlinedButton(
+                onClick = {
+                  val intent =
+                    Intent(
+                      Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                      Uri.fromParts("package", context.packageName, null),
+                    )
+                  context.startActivity(intent)
+                }
+              ) {
+                Text(stringResource(R.string.people_open_settings))
+              }
+            } else {
+              Text(
+                text = stringResource(R.string.people_empty),
+                style = MaterialTheme.typography.bodyLarge,
+                textAlign = TextAlign.Center,
+              )
+            }
+          }
         }
       } else {
         LazyVerticalGrid(
@@ -263,7 +323,7 @@ private fun PersonCard(person: PersonCollection, onClick: () -> Unit) {
         .clickable(onClick = onClick),
   ) {
     Box(modifier = Modifier.fillMaxWidth().aspectRatio(1f)) {
-      FaceCover(face = person.cover, label = name)
+      FaceCover(face = person.cover, label = "")
       if (person.hidden) {
         Text(
           text = stringResource(R.string.people_hidden_badge),
@@ -286,7 +346,7 @@ private fun PersonCard(person: PersonCollection, onClick: () -> Unit) {
         overflow = TextOverflow.Ellipsis,
       )
       Text(
-        text = stringResource(R.string.people_faces_count, person.count),
+        text = pluralStringResource(R.plurals.people_faces_count, person.count, person.count),
         style = MaterialTheme.typography.bodySmall,
         color = MaterialTheme.colorScheme.onSurfaceVariant,
       )

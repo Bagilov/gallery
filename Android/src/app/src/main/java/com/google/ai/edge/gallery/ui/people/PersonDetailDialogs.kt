@@ -31,6 +31,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.services.face.FaceDefaults
@@ -106,10 +107,20 @@ internal fun MoveFacesDialog(
           }
         }
         items(targets, key = { it.id }) { target ->
-          val hiddenLabel =
-            if (target.hidden) " · ${stringResource(R.string.people_hidden_badge)}" else ""
+          val personName = FaceDefaults.displayName(target)
+          val label =
+            if (target.hidden) {
+              stringResource(
+                R.string.people_target_label_hidden,
+                personName,
+                target.count,
+                stringResource(R.string.people_hidden_badge),
+              )
+            } else {
+              stringResource(R.string.people_target_label, personName, target.count)
+            }
           TextButton(onClick = { onMoveTo(target.id) }, modifier = Modifier.fillMaxWidth()) {
-            Text("${FaceDefaults.displayName(target)} (${target.count})$hiddenLabel")
+            Text(label, maxLines = 1, overflow = TextOverflow.Ellipsis)
           }
         }
       }
@@ -129,7 +140,15 @@ private fun PersonTargetList(
   LazyColumn(modifier = Modifier.heightIn(max = 360.dp)) {
     items(targets, key = { it.id }) { target ->
       TextButton(onClick = { onPick(target.id) }, modifier = Modifier.fillMaxWidth()) {
-        Text("${FaceDefaults.displayName(target)} (${target.count})")
+        Text(
+          stringResource(
+            R.string.people_target_label,
+            FaceDefaults.displayName(target),
+            target.count,
+          ),
+          maxLines = 1,
+          overflow = TextOverflow.Ellipsis,
+        )
       }
     }
   }

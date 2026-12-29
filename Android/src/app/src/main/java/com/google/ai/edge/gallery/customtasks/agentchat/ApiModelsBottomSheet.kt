@@ -17,6 +17,7 @@
 package com.google.ai.edge.gallery.customtasks.agentchat
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -28,15 +29,17 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Delete
-import androidx.compose.material.icons.outlined.Edit
+import androidx.compose.material.icons.rounded.MoreVert
 import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.ModalBottomSheet
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -130,12 +133,19 @@ fun ApiModelsBottomSheet(onDismiss: () -> Unit, onActivationChanged: (Boolean) -
         )
       }
       for (provider in providers) {
+        var menuOpen by remember(provider.id) { mutableStateOf(false) }
+        val providerName = provider.displayName.ifBlank { provider.model }
         Row(
           verticalAlignment = Alignment.CenterVertically,
           modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
         ) {
           Column(modifier = Modifier.weight(1f)) {
-            Text(provider.displayName, fontWeight = FontWeight.Medium)
+            Text(
+              providerName,
+              fontWeight = FontWeight.Medium,
+              maxLines = 1,
+              overflow = TextOverflow.Ellipsis,
+            )
             Text(
               "${provider.model} · ${provider.baseUrl}",
               style = MaterialTheme.typography.labelSmall,
@@ -149,20 +159,40 @@ fun ApiModelsBottomSheet(onDismiss: () -> Unit, onActivationChanged: (Boolean) -
               stringResource(R.string.api_active),
               style = MaterialTheme.typography.labelLarge,
               color = MaterialTheme.colorScheme.primary,
+              maxLines = 1,
+              modifier = Modifier.padding(horizontal = 8.dp),
             )
           } else {
             TextButton(onClick = {
               registry.activate(provider.id)
               onActivationChanged(true)
             }) {
-              Text(stringResource(R.string.api_use))
+              Text(stringResource(R.string.api_use), maxLines = 1)
             }
           }
-          IconButton(onClick = { editingProvider = provider }) {
-            Icon(Icons.Outlined.Edit, contentDescription = stringResource(R.string.api_edit))
-          }
-          IconButton(onClick = { pendingDelete = provider }) {
-            Icon(Icons.Outlined.Delete, contentDescription = stringResource(R.string.delete))
+          Box {
+            IconButton(onClick = { menuOpen = true }) {
+              Icon(
+                Icons.Rounded.MoreVert,
+                contentDescription = stringResource(R.string.api_provider_actions, providerName),
+              )
+            }
+            DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+              DropdownMenuItem(
+                text = { Text(stringResource(R.string.api_edit)) },
+                onClick = {
+                  menuOpen = false
+                  editingProvider = provider
+                },
+              )
+              DropdownMenuItem(
+                text = { Text(stringResource(R.string.delete)) },
+                onClick = {
+                  menuOpen = false
+                  pendingDelete = provider
+                },
+              )
+            }
           }
         }
       }
@@ -223,6 +253,7 @@ private fun AddApiProviderDialog(
   var model by remember { mutableStateOf(initial?.model ?: "gpt-4o-mini") }
   var testing by remember { mutableStateOf(false) }
   var testResult by remember { mutableStateOf<String?>(null) }
+  var testFailed by remember { mutableStateOf(false) }
   val scope = rememberCoroutineScope()
   val messageOk = stringResource(R.string.api_test_ok)
   val messageModelFound = stringResource(R.string.api_test_model_found)
@@ -230,9 +261,9 @@ private fun AddApiProviderDialog(
   val messageFailed = stringResource(R.string.api_test_failed)
   val effectiveKey = apiKey.trim().ifEmpty { initial?.apiKey.orEmpty() }
   val trimmedUrl = baseUrl.trim()
-  val valid =
-    (trimmedUrl.startsWith("http://") || trimmedUrl.startsWith("https://")) &&
-      model.isNotBlank()
+  val urlValid = trimmedUrl.startsWith("http://") || trimmedUrl.startsWith("https://")
+  val modelValid = model.trim().isNotBlank()
+  val valid = urlValid && modelValid
   AlertDialog(
     onDismissRequest = onDismiss,
     title = {
@@ -251,13 +282,26 @@ private fun AddApiProviderDialog(
         )
         OutlinedTextField(
           value = baseUrl,
-          onValueChange = { baseUrl = it },
+          onValueChange = {
+            baseUrl = it
+            testResult = null
+          },
           label = { Text(stringResource(R.string.api_base_url)) },
           singleLine = true,
+          isError = !urlValid,
+          supportingText =
+            if (!urlValid) {
+              { Text(stringResource(R.string.api_base_url_invalid)) }
+            } else {
+              null
+            },
         )
         OutlinedTextField(
           value = apiKey,
-          onValueChange = { apiKey = it },
+          onValueChange = {
+            apiKey = it
+            testResult = null
+          },
           label = { Text(stringResource(R.string.api_api_key)) },
           singleLine = true,
           visualTransformation = PasswordVisualTransformation(),
@@ -270,62 +314,81 @@ private fun AddApiProviderDialog(
         )
         OutlinedTextField(
           value = model,
-          onValueChange = { model = it },
+          onValueChange = {
+            model = it
+            testResult = null
+          },
           label = { Text(stringResource(R.string.api_model_id)) },
           singleLine = true,
+          isError = !modelValid,
+          supportingText =
+            if (!modelValid) {
+              { Text(stringResource(R.string.api_model_id_required)) }
+            } else {
+              null
+            },
         )
-        testResult?.let {
-          Text(
-            it,
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-          )
-        }
-      }
-    },
-    confirmButton = {
-      Row(verticalAlignment = Alignment.CenterVertically) {
-        TextButton(
+        OutlinedButton(
           enabled = valid && !testing,
           onClick = {
             testing = true
             testResult = null
             scope.launch {
-              testResult =
-                when (val result = ApiConnectionCheck.check(trimmedUrl, effectiveKey)) {
-                  is ApiConnectionResult.Ok -> {
-                    val modelId = model.trim()
-                    val base = messageOk.format(result.modelIds.size)
-                    if (result.modelIds.contains(modelId)) {
+              when (val result = ApiConnectionCheck.check(trimmedUrl, effectiveKey)) {
+                is ApiConnectionResult.Ok -> {
+                  val modelId = model.trim()
+                  val base = messageOk.format(result.modelIds.size)
+                  val found = result.modelIds.contains(modelId)
+                  testResult =
+                    if (found) {
                       "$base · ${messageModelFound.format(modelId)}"
                     } else {
                       "$base · ${messageModelMissing.format(modelId)}"
                     }
-                  }
-                  is ApiConnectionResult.Failed -> messageFailed.format(result.message)
+                  testFailed = !found
                 }
+                is ApiConnectionResult.Failed -> {
+                  testResult = messageFailed.format(result.message)
+                  testFailed = true
+                }
+              }
               testing = false
             }
           },
+          modifier = Modifier.fillMaxWidth(),
         ) {
           Text(stringResource(R.string.api_test_connection))
         }
-        TextButton(
-          enabled = valid,
-          onClick = {
-            onSave(
-              ApiProviderConfig(
-                id = initial?.id ?: UUID.randomUUID().toString(),
-                displayName = name.ifBlank { model },
-                baseUrl = trimmedUrl,
-                apiKey = effectiveKey,
-                model = model.trim(),
-              )
-            )
-          },
-        ) {
-          Text(stringResource(R.string.api_save))
+        testResult?.let {
+          Text(
+            it,
+            style = MaterialTheme.typography.bodySmall,
+            color =
+              if (testFailed) {
+                MaterialTheme.colorScheme.error
+              } else {
+                MaterialTheme.colorScheme.onSurfaceVariant
+              },
+          )
         }
+      }
+    },
+    confirmButton = {
+      TextButton(
+        enabled = valid && !testing,
+        onClick = {
+          onSave(
+            ApiProviderConfig(
+              id = initial?.id ?: UUID.randomUUID().toString(),
+              displayName = name.ifBlank { model },
+              baseUrl = trimmedUrl,
+              apiKey = effectiveKey,
+              model = model.trim(),
+            )
+          )
+        },
+      ) {
+        Text(stringResource(R.string.api_save))
       }
     },
     dismissButton = {

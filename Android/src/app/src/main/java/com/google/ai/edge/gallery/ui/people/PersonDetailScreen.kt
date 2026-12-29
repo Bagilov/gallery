@@ -16,7 +16,6 @@
 
 package com.google.ai.edge.gallery.ui.people
 
-import android.widget.Toast
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -34,6 +33,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.SnackbarHost
+import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -48,6 +49,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import com.google.ai.edge.gallery.R
@@ -68,6 +70,7 @@ import kotlinx.coroutines.withContext
 fun PersonDetailScreen(collectionId: Long, navigateUp: () -> Unit) {
   val context = LocalContext.current
   val scope = rememberCoroutineScope()
+  val snackbarHostState = remember { SnackbarHostState() }
   val store = remember { FaceStore(context.applicationContext) }
   var collection by remember { mutableStateOf<PersonCollection?>(null) }
   var faces by remember { mutableStateOf(listOf<FaceRow>()) }
@@ -83,6 +86,10 @@ fun PersonDetailScreen(collectionId: Long, navigateUp: () -> Unit) {
 
   DisposableEffect(store) {
     onDispose { store.close() }
+  }
+
+  fun showMessage(message: String) {
+    scope.launch { snackbarHostState.showSnackbar(message) }
   }
   LaunchedEffect(collectionId, refreshTick) {
     val loaded =
@@ -121,20 +128,12 @@ fun PersonDetailScreen(collectionId: Long, navigateUp: () -> Unit) {
           message to (store.collection(collectionId) != null)
         }
       if (!result.first.startsWith("succeeded")) {
-        Toast.makeText(
-            context,
-            context.getString(R.string.people_move_failed, result.first),
-            Toast.LENGTH_LONG,
-          )
-          .show()
+        showMessage(context.getString(R.string.people_move_failed, result.first))
         return@launch
       }
-      Toast.makeText(
-          context,
-          context.getString(R.string.people_move_done, ids.size),
-          Toast.LENGTH_SHORT,
-        )
-        .show()
+      showMessage(
+        context.resources.getQuantityString(R.plurals.people_move_done, ids.size, ids.size)
+      )
       exitSelection()
       if (result.second) refreshTick++ else navigateUp()
     }
@@ -145,7 +144,7 @@ fun PersonDetailScreen(collectionId: Long, navigateUp: () -> Unit) {
   val title =
     when {
       selecting && selectedIds.isNotEmpty() ->
-        stringResource(R.string.people_selected_count, selectedIds.size)
+        pluralStringResource(R.plurals.people_selected_count, selectedIds.size, selectedIds.size)
       selecting -> stringResource(R.string.people_select_faces)
       else ->
         collection?.let { FaceDefaults.displayName(it) }
@@ -153,6 +152,7 @@ fun PersonDetailScreen(collectionId: Long, navigateUp: () -> Unit) {
     }
 
   Scaffold(
+    snackbarHost = { SnackbarHost(snackbarHostState) },
     topBar = {
       CenterAlignedTopAppBar(
         title = {
@@ -161,7 +161,7 @@ fun PersonDetailScreen(collectionId: Long, navigateUp: () -> Unit) {
             if (!selecting) {
               collection?.let {
                 Text(
-                  text = stringResource(R.string.people_faces_count, it.count),
+                  text = pluralStringResource(R.plurals.people_faces_count, it.count, it.count),
                   style = MaterialTheme.typography.bodySmall,
                   color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
@@ -177,7 +177,11 @@ fun PersonDetailScreen(collectionId: Long, navigateUp: () -> Unit) {
                 else Icons.AutoMirrored.Rounded.ArrowBack,
               contentDescription =
                 stringResource(
-                  if (selecting) R.string.people_clear_selection else R.string.close
+                  if (selecting) {
+                    R.string.people_clear_selection
+                  } else {
+                    R.string.cd_navigate_back_icon
+                  }
                 ),
             )
           }
@@ -279,7 +283,7 @@ fun PersonDetailScreen(collectionId: Long, navigateUp: () -> Unit) {
         scope.launch {
           val ok = withContext(Dispatchers.IO) { store.rename(collectionId, name) }
           if (!ok) {
-            Toast.makeText(context, R.string.people_rename_failed, Toast.LENGTH_SHORT).show()
+            showMessage(context.getString(R.string.people_rename_failed))
           }
           refreshTick++
         }
@@ -295,8 +299,13 @@ fun PersonDetailScreen(collectionId: Long, navigateUp: () -> Unit) {
         showMerge = false
         scope.launch {
           val message = withContext(Dispatchers.IO) { store.merge(collectionId, targetId) }
-          Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
-          if (message.startsWith("succeeded")) navigateUp() else refreshTick++
+          if (message.startsWith("succeeded")) {
+            showMessage(context.getString(R.string.people_merge_done))
+            navigateUp()
+          } else {
+            showMessage(context.getString(R.string.people_merge_failed))
+            refreshTick++
+          }
         }
       },
     )

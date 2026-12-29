@@ -33,6 +33,8 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.outlined.Cloud
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,7 +53,6 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.res.vectorResource
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.unit.sp
 import com.google.ai.edge.gallery.R
 import com.google.ai.edge.gallery.agent.api.ApiProviderConfig
 import com.google.ai.edge.gallery.data.Model
@@ -140,7 +141,7 @@ fun ModelPicker(
                   "{ext_file_dir}/${model.downloadInfo.localRelativeDirPathOverride}"
                 },
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
-                style = labelSmallNarrow.copy(lineHeight = 10.sp),
+                style = labelSmallNarrow,
               )
             }
           }
@@ -158,11 +159,18 @@ fun ModelPicker(
     // External API models configured for the agent. Selecting one routes inference through the
     // API instead of the on-device model.
     if (apiProviders.isNotEmpty()) {
+      HorizontalDivider(modifier = Modifier.padding(top = 8.dp))
       Row(
         modifier = Modifier.padding(horizontal = 16.dp).padding(top = 12.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(8.dp),
       ) {
+        Icon(
+          Icons.Outlined.Cloud,
+          tint = getTaskIconColor(task = task),
+          modifier = Modifier.size(16.dp),
+          contentDescription = null,
+        )
         Text(
           stringResource(R.string.picker_api_models),
           modifier = Modifier.fillMaxWidth(),
@@ -192,7 +200,7 @@ fun ModelPicker(
             Text(
               "${provider.model} · ${provider.baseUrl}",
               color = MaterialTheme.colorScheme.onSurfaceVariant,
-              style = labelSmallNarrow.copy(lineHeight = 10.sp),
+              style = labelSmallNarrow,
               maxLines = 1,
               overflow = TextOverflow.Ellipsis,
             )

@@ -53,6 +53,9 @@ object FaceIndexJob {
   private var job: kotlinx.coroutines.Job? = null
   private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
+  /** Returns a consistent snapshot of the current indexing progress for UI rendering. */
+  fun snapshot(): Progress = progress
+
   fun status(): String {
     val p = progress
     if (p.total == 0 && !p.running) return "face indexing job has not been started"
