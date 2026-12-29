@@ -43,6 +43,8 @@ internal const val RUN_INTENT_INTENT_PARAM_DESCRIPTION =
     "rollback_skill, improvement_status, commit_improvement, rollback_improvement, " +
     "python_info, python_run, python_pip, describe_photo, media_index, media_search, media_tag, " +
     "media_auto_tag, media_list, media_library, media_index, media_index_status, media_index_stop, " +
+    "face_index, face_index_status, face_index_stop, face_collections, face_collection, " +
+    "face_rename, face_merge, face_hide, face_move, " +
     "text_library, text_index, text_index_status, text_index_stop, text_search, text_note, " +
     "text_tag, text_list, text_get. " +
     "App control intents (open other apps via deep links, no accessibility needed): " +
@@ -132,6 +134,21 @@ internal const val RUN_INTENT_PARAMETERS_PARAM_DESCRIPTION =
     "media_index runs at background thread priority with adaptive pauses (350 ms when the app is " +
     "open, 20 ms in background, 1.2 s when the phone is warm or battery < 15%) so it does not lag " +
     "the phone. " +
+    "People / faces (on-device, separate index face_rag.db, no cloud): face_index " +
+    "{\"force\":false,\"folder\":\"\",\"date_from_ms\":0,\"date_to_ms\":0} starts a BACKGROUND " +
+    "job that detects faces in every unprocessed/changed photo, aligns and embeds them locally " +
+    "(SCRFD + ArcFace, threshold 0.40) and clusters them into people collections kept incrementally; " +
+    "poll face_index_status {} (running/total/processed/faces/failed/remaining/elapsed) and stop " +
+    "with face_index_stop {}. face_collections {\"include_hidden\":false} lists people collections " +
+    "with ids, names, face counts, hidden/locked flags; face_collection {\"id\":1,\"limit\":200} " +
+    "returns a person's faces with media ids/uris/dates. Names are assigned ONLY when the user " +
+    "explicitly asks (or the agent is told to name a person): face_rename {\"id\":1,\"name\":\"Mom\"}; " +
+    "face_merge {\"source\":2,\"target\":1} merges duplicate clusters; face_hide {\"id\":3," +
+    "\"hidden\":true} hides/shows a person; face_move {\"faces\":[\"img_1#0\"],\"target\":2} " +
+    "moves selected faces from one person to another (target 0 creates a new person). " +
+    "People names, hidden/locked flags and centroids are " +
+    "included in the AI Gallery metadata backup (schema 2) and restored by centroid similarity; " +
+    "unmatched names stay pending until indexing creates a matching cluster. " +
     "Text/notes/scans RAG (same principle, separate index text_rag.db): text_library {} returns " +
     "counts of indexable text files, PDFs/images (scans), notes and indexed docs/chunks, whether " +
     "all-files access and the embedder/OCR are ready. text_index {\"folder\":\"\",\"scans\":true," +

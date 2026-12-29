@@ -1470,6 +1470,37 @@
   <string name="ai_gallery_backup_export" translatable="true" description="AI Gallery overflow action: save metadata backup via system file picker.">Save metadata backup…</string>
   <string name="ai_gallery_backup_import" translatable="true" description="AI Gallery overflow action: restore metadata backup via system file picker.">Restore metadata from file…</string>
   <string name="ai_gallery_backup_exported" translatable="true" description="Toast after saving metadata backup with entry count.">Metadata backup saved: %1$d entries</string>
-  <string name="ai_gallery_backup_restored" translatable="true" description="Toast after restoring metadata backup: matched, pending, skipped counts.">Metadata restored: matched %1$d, pending %2$d, skipped %3$d</string>
+  <string name="ai_gallery_backup_restored" translatable="true" description="Toast after restoring metadata backup: matched, pending, skipped and people counts.">Metadata restored: matched %1$d, pending %2$d, skipped %3$d, people matched %4$d, pending %5$d</string>
   <string name="ai_gallery_backup_failed" translatable="true" description="Toast when a metadata backup operation fails.">Metadata backup error: %1$s</string>
+  <string name="people_title" translatable="true" description="Title of the People screen.">People</string>
+  <string name="people_person_title" translatable="true" description="Fallback title on a person detail screen.">Person</string>
+  <string name="people_index" translatable="true" description="Menu action: start background face indexing.">Index faces</string>
+  <string name="people_indexing" translatable="true" description="Menu action while face indexing is running.">Indexing faces…</string>
+  <string name="people_stop_index" translatable="true" description="Menu action: stop background face indexing.">Stop indexing</string>
+  <string name="people_show_hidden" translatable="true" description="Menu action: show hidden people collections.">Show hidden people</string>
+  <string name="people_hide_hidden" translatable="true" description="Menu action: hide hidden people collections again.">Hide hidden people</string>
+  <string name="people_empty" translatable="true" description="People screen empty state.">No people yet. Run face indexing to group photos by faces on this device.</string>
+  <string name="people_no_faces" translatable="true" description="Person detail empty state.">No faces in this collection.</string>
+  <string name="people_permission_denied" translatable="true" description="Toast when photo permission is denied.">Photo access is required to index faces</string>
+  <string name="people_hidden_badge" translatable="true" description="Badge on hidden people cards.">Hidden</string>
+  <string name="people_faces_count" translatable="true" description="Number of faces in a person collection.">%1$d faces</string>
+  <string name="people_rename" translatable="true" description="Menu action: rename person.">Rename</string>
+  <string name="people_rename_title" translatable="true" description="Title of the rename dialog.">Rename person</string>
+  <string name="people_rename_failed" translatable="true" description="Toast when renaming failed.">Could not rename person</string>
+  <string name="people_hide" translatable="true" description="Menu action: hide person.">Hide</string>
+  <string name="people_unhide" translatable="true" description="Menu action: unhide person.">Show</string>
+  <string name="people_merge" translatable="true" description="Menu action: merge person into another collection.">Merge into…</string>
+  <string name="people_merge_title" translatable="true" description="Title of the merge dialog.">Merge into another person</string>
+  <string name="people_no_merge_targets" translatable="true" description="Merge dialog empty state.">No other visible people to merge into.</string>
+  <string name="people_select_faces" translatable="true" description="Menu action and title to select individual faces.">Select faces</string>
+  <string name="people_move" translatable="true" description="Action button to move selected faces.">Move</string>
+  <string name="people_selected_count" translatable="true" description="Title while faces are selected.">%1$d selected</string>
+  <string name="people_clear_selection" translatable="true" description="Icon button that cancels face selection.">Cancel selection</string>
+  <string name="people_move_title" translatable="true" description="Title of the move faces dialog.">Move faces to another person</string>
+  <string name="people_move_new_person" translatable="true" description="Move faces dialog option creating a new person.">New person</string>
+  <string name="people_move_done" translatable="true" description="Toast after moving selected faces.">Moved %1$d face(s)</string>
+  <string name="people_move_failed" translatable="true" description="Toast when moving faces failed, with error detail.">Could not move faces: %1$s</string>
+  <string name="people_name_hint" translatable="true" description="Rename dialog text field label.">Name</string>
+  <string name="people_ok" translatable="true" description="Rename dialog confirm button.">OK</string>
+  <string name="people_cancel" translatable="true" description="Dialog cancel button.">Cancel</string>
 </resources>

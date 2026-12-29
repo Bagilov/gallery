@@ -112,8 +112,13 @@ private const val GALLERY_MIN_SCORE_RANGE_END = 0.80f
  */
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun AiGalleryScreen(navigateUp: () -> Unit, onOpenDuplicates: () -> Unit = {}) {
+fun AiGalleryScreen(
+  navigateUp: () -> Unit,
+  onOpenDuplicates: () -> Unit = {},
+  onOpenPeople: () -> Unit = {},
+) {
   val context = LocalContext.current
+  val resources = context.resources
   val scope = rememberCoroutineScope()
   val extractStartedMessage = stringResource(R.string.ai_gallery_extract_started)
   var hasPermission by remember {
@@ -221,10 +226,10 @@ fun AiGalleryScreen(navigateUp: () -> Unit, onOpenDuplicates: () -> Unit = {}) {
             runCatching { MetadataBackup.exportTo(context, uri) }
               .fold(
                 onSuccess = { count ->
-                  context.getString(R.string.ai_gallery_backup_exported, count)
+                  resources.getString(R.string.ai_gallery_backup_exported, count)
                 },
                 onFailure = { error ->
-                  context.getString(
+                  resources.getString(
                     R.string.ai_gallery_backup_failed,
                     error.message ?: error.javaClass.simpleName,
                   )
@@ -242,15 +247,17 @@ fun AiGalleryScreen(navigateUp: () -> Unit, onOpenDuplicates: () -> Unit = {}) {
             runCatching { MetadataBackup.restoreFrom(context, uri) }
               .fold(
                 onSuccess = { result ->
-                  context.getString(
+                  resources.getString(
                     R.string.ai_gallery_backup_restored,
                     result.matched,
                     result.pending,
                     result.skipped,
+                    result.peopleMatched,
+                    result.peoplePending,
                   )
                 },
                 onFailure = { error ->
-                  context.getString(
+                  resources.getString(
                     R.string.ai_gallery_backup_failed,
                     error.message ?: error.javaClass.simpleName,
                   )
@@ -304,6 +311,13 @@ fun AiGalleryScreen(navigateUp: () -> Unit, onOpenDuplicates: () -> Unit = {}) {
                 onClick = {
                   menuOpen = false
                   onOpenDuplicates()
+                },
+              )
+              DropdownMenuItem(
+                text = { Text(stringResource(R.string.people_title)) },
+                onClick = {
+                  menuOpen = false
+                  onOpenPeople()
                 },
               )
               DropdownMenuItem(

@@ -88,6 +88,8 @@ import com.google.ai.edge.gallery.ui.filesearch.FileSearchScreen
 import com.google.ai.edge.gallery.ui.aigallery.DuplicatesScreen
 import com.google.ai.edge.gallery.ui.applets.AppletsScreen
 import com.google.ai.edge.gallery.ui.notifications.NotificationsScreen
+import com.google.ai.edge.gallery.ui.people.PeopleScreen
+import com.google.ai.edge.gallery.ui.people.PersonDetailScreen
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 
@@ -104,6 +106,9 @@ private const val ROUTE_APPLETS = "applets"
 private const val ROUTE_AI_GALLERY = "ai_gallery"
 private const val ROUTE_FILE_SEARCH = "file_search"
 private const val ROUTE_DUPLICATES = "duplicates"
+private const val ROUTE_PEOPLE = "people"
+private const val ROUTE_PERSON = "person"
+private const val ARG_PERSON_ID = "personId"
 private const val ENTER_ANIMATION_DURATION_MS = 500
 private val ENTER_ANIMATION_EASING = EaseOutExpo
 private const val ENTER_ANIMATION_DELAY_MS = 100
@@ -447,6 +452,7 @@ fun GalleryNavHost(
       AiGalleryScreen(
         navigateUp = { navController.navigateUp() },
         onOpenDuplicates = { navController.navigate(ROUTE_DUPLICATES) },
+        onOpenPeople = { navController.navigate(ROUTE_PEOPLE) },
       )
     }
 
@@ -457,6 +463,32 @@ fun GalleryNavHost(
       exitTransition = { slideDownExit() },
     ) {
       FileSearchScreen(navigateUp = { navController.navigateUp() })
+    }
+
+    // People page (on-device face collections).
+    composable(
+      route = ROUTE_PEOPLE,
+      enterTransition = { slideUpEnter() },
+      exitTransition = { slideDownExit() },
+    ) {
+      PeopleScreen(
+        navigateUp = { navController.navigateUp() },
+        onOpenPerson = { id -> navController.navigate("$ROUTE_PERSON/$id") },
+      )
+    }
+
+    // Person detail page (faces, rename, hide, merge).
+    composable(
+      route = "$ROUTE_PERSON/{$ARG_PERSON_ID}",
+      arguments = listOf(navArgument(ARG_PERSON_ID) { type = NavType.LongType }),
+      enterTransition = { slideUpEnter() },
+      exitTransition = { slideDownExit() },
+    ) { backStackEntry ->
+      val personId = backStackEntry.arguments?.getLong(ARG_PERSON_ID) ?: 0L
+      PersonDetailScreen(
+        collectionId = personId,
+        navigateUp = { navController.navigateUp() },
+      )
     }
 
     // Duplicate cleanup page (exact + similar by cosine threshold, AI recommendation).

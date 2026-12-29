@@ -1313,6 +1313,11 @@ constructor(
         }
 
         if (modelAllowlist == null) {
+          Log.w(TAG, "Failed to load model allowlist from disk. Trying bundled assets")
+          modelAllowlist = readModelAllowlistFromAssets()
+        }
+
+        if (modelAllowlist == null) {
           _uiState.update { it.copy(loadingModelAllowlistError = "Failed to load model list") }
           return@launch
         }
@@ -1517,6 +1522,18 @@ constructor(
     }
 
     return null
+  }
+
+  private fun readModelAllowlistFromAssets(): ModelAllowlist? {
+    try {
+      Log.d(TAG, "Reading bundled model allowlist from assets: $MODEL_ALLOWLIST_FILENAME")
+      val content =
+        context.assets.open(MODEL_ALLOWLIST_FILENAME).bufferedReader().use { it.readText() }
+      return Gson().fromJson(content, ModelAllowlist::class.java)
+    } catch (e: Exception) {
+      Log.e(TAG, "failed to read bundled model allowlist from assets", e)
+      return null
+    }
   }
 
   private fun isModelPartiallyDownloaded(model: Model): Boolean {

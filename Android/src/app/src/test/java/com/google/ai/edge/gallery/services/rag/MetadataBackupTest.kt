@@ -41,8 +41,28 @@ class MetadataBackupTest {
   }
 
   @Test
+  fun parseBackup_acceptsSchema2WithPeople() {
+    val text =
+      """
+      {
+        "schema": 2,
+        "entries": [],
+        "facePeople": [
+          {"name": "Mom", "locked": true, "hidden": false, "centroid": [0.5, 0.5]}
+        ]
+      }
+      """
+        .trimIndent()
+    val payload = MetadataBackup.parseBackup(text)
+    assertEquals(2, payload.schema)
+    assertEquals(1, payload.facePeople.size)
+    assertEquals("Mom", payload.facePeople[0].name)
+    assertEquals(listOf(0.5f, 0.5f), payload.facePeople[0].centroid)
+  }
+
+  @Test
   fun parseBackup_rejectsUnsupportedSchema() {
-    val text = """{"schema": 2, "entries": []}"""
+    val text = """{"schema": 3, "entries": []}"""
     assertThrows(IllegalArgumentException::class.java) { MetadataBackup.parseBackup(text) }
   }
 

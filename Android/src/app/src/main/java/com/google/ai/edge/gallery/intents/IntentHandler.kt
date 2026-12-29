@@ -128,6 +128,15 @@ enum class IntentAction(val action: String) {
   MEDIA_TAG("media_tag"),
   MEDIA_AUTO_TAG("media_auto_tag"),
   MEDIA_LIST("media_list"),
+  FACE_INDEX("face_index"),
+  FACE_INDEX_STATUS("face_index_status"),
+  FACE_INDEX_STOP("face_index_stop"),
+  FACE_COLLECTIONS("face_collections"),
+  FACE_COLLECTION("face_collection"),
+  FACE_RENAME("face_rename"),
+  FACE_MERGE("face_merge"),
+  FACE_HIDE("face_hide"),
+  FACE_MOVE("face_move"),
   TEXT_LIBRARY("text_library"),
   TEXT_INDEX("text_index"),
   TEXT_INDEX_STATUS("text_index_status"),
@@ -207,6 +216,7 @@ object IntentHandler {
       "describe_photo",
       "media_index",
       "media_auto_tag",
+      "face_index",
       "text_index",
       "text_note",
       "python_run",
@@ -220,6 +230,7 @@ object IntentHandler {
     when (action) {
       "media_index" -> "Индексация фото и видео…"
       "media_auto_tag" -> "Авто-тегирование медиа…"
+      "face_index" -> "Индексация лиц…"
       "text_index" -> "Индексация текстов и сканов…"
       "text_note" -> "Сохранение заметки…"
       "describe_photo" -> "Описание фото…"
@@ -378,6 +389,15 @@ object IntentHandler {
       IntentAction.MEDIA_TAG -> MediaRagIntents.tag(context, parameters)
       IntentAction.MEDIA_AUTO_TAG -> MediaRagIntents.autoTag(context, parameters, requestPermission)
       IntentAction.MEDIA_LIST -> MediaRagIntents.list(context, parameters)
+      IntentAction.FACE_INDEX -> FaceIntents.index(context, parameters, requestPermission)
+      IntentAction.FACE_INDEX_STATUS -> FaceIntents.indexStatus()
+      IntentAction.FACE_INDEX_STOP -> FaceIntents.indexStop(context)
+      IntentAction.FACE_COLLECTIONS -> FaceIntents.collections(context, parameters)
+      IntentAction.FACE_COLLECTION -> FaceIntents.collection(context, parameters)
+      IntentAction.FACE_RENAME -> FaceIntents.rename(context, parameters)
+      IntentAction.FACE_MERGE -> FaceIntents.merge(context, parameters)
+      IntentAction.FACE_HIDE -> FaceIntents.hide(context, parameters)
+      IntentAction.FACE_MOVE -> FaceIntents.move(context, parameters)
       IntentAction.TEXT_LIBRARY -> TextRagIntents.library(context, parameters)
       IntentAction.TEXT_INDEX -> TextRagIntents.index(context, parameters)
       IntentAction.TEXT_INDEX_STATUS -> TextRagIntents.indexStatus()

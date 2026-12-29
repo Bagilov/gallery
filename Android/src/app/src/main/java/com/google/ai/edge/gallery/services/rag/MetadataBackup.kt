@@ -19,6 +19,13 @@ package com.google.ai.edge.gallery.services.rag
 import android.content.Context
 import android.net.Uri
 import android.util.Log
+import com.google.ai.edge.gallery.services.face.FaceBackupMatcher
+import com.google.ai.edge.gallery.services.face.FaceBackupPerson
+import com.google.ai.edge.gallery.services.face.FaceDefaults
+import com.google.ai.edge.gallery.services.face.FaceStore
+import com.google.ai.edge.gallery.services.face.addPending
+import com.google.ai.edge.gallery.services.face.backupPeople
+import com.google.ai.edge.gallery.services.face.updateMeta
 import java.io.IOException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
@@ -43,12 +50,26 @@ data class MetadataBackupEntry(
   val updatedMs: Long = 0L,
 )
 
+/**
+ * User-assigned people metadata: collection name, flags and its centroid embedding. Faces and
+ * their embeddings are recomputable, so only centroids are backed up to rematch people after a
+ * reinstall (either immediately or later, when photos get indexed again).
+ */
+@Serializable
+data class FacePersonBackup(
+  val name: String = "",
+  val locked: Boolean = false,
+  val hidden: Boolean = false,
+  val centroid: List<Float> = emptyList(),
+)
+
 /** Serialized metadata backup file (JSON). */
 @Serializable
 data class MetadataBackupFile(
   val schema: Int = MetadataBackup.SCHEMA_VERSION,
   val createdAtMs: Long = 0L,
   val entries: List<MetadataBackupEntry> = emptyList(),
+  val facePeople: List<FacePersonBackup> = emptyList(),
 )
 
 /** Outcome of restoring a metadata backup into the media index. */
@@ -58,13 +79,15 @@ data class MetadataRestoreResult(
   val pending: Int = 0,
   val skipped: Int = 0,
   val totalEntries: Int = 0,
+  val peopleMatched: Int = 0,
+  val peoplePending: Int = 0,
 ) {
   val matched: Int
     get() = matchedByHash + matchedByTitle
 }
 
 object MetadataBackup {
-  const val SCHEMA_VERSION = 1
+  const val SCHEMA_VERSION = 2
   private const val TAG = "AGMetadataBackup"
   private const val PAGE_SIZE = 1000
   private val json = Json {
@@ -89,7 +112,13 @@ object MetadataBackup {
   suspend fun exportTo(context: Context, uri: Uri): Int =
     withContext(Dispatchers.IO) {
       val entries = collectEntries(context)
-      val payload = MetadataBackupFile(createdAtMs = System.currentTimeMillis(), entries = entries)
+      val people = collectPeople(context)
+      val payload =
+        MetadataBackupFile(
+          createdAtMs = System.currentTimeMillis(),
+          entries = entries,
+          facePeople = people,
+        )
       val text = json.encodeToString(payload)
       context.contentResolver.openOutputStream(uri, "wt")?.use {
         it.write(text.toByteArray(Charsets.UTF_8))
@@ -154,12 +183,73 @@ object MetadataBackup {
         pending++
       }
     }
+    val (peopleMatched, peoplePending) = restorePeople(context, payload.facePeople)
     Log.i(
       TAG,
-      "restore: hash=$matchedByHash title=$matchedByTitle pending=$pending skipped=$skipped",
+      "restore: hash=$matchedByHash title=$matchedByTitle pending=$pending skipped=$skipped " +
+        "peopleMatched=$peopleMatched peoplePending=$peoplePending",
     )
-    return MetadataRestoreResult(matchedByHash, matchedByTitle, pending, skipped, payload.entries.size)
+    return MetadataRestoreResult(
+      matchedByHash,
+      matchedByTitle,
+      pending,
+      skipped,
+      payload.entries.size,
+      peopleMatched,
+      peoplePending,
+    )
   }
+
+  /**
+   * Restores people names/flags with the rest of gallery metadata: matches backed-up centroids to
+   * current clusters one-to-one (cosine >= [FaceDefaults.BACKUP_MATCH_THRESHOLD]), and stores
+   * unmatched people as pending so a later face index applies them when a cluster appears.
+   */
+  internal fun restorePeople(
+    context: Context,
+    backupPeople: List<FacePersonBackup>,
+  ): Pair<Int, Int> {
+    val valid = backupPeople.filter { it.centroid.isNotEmpty() && it.hasMetadata() }
+    if (valid.isEmpty()) return 0 to 0
+    val store = FaceStore(context)
+    val backups = valid.map { FaceBackupPerson(it.name, it.locked, it.hidden, it.centroid.toFloatArray()) }
+    val currents = store.collectionStates(includeEmpty = false)
+    val matches = FaceBackupMatcher.match(backups, currents)
+    val matchedIndexes = HashSet<Int>()
+    for (match in matches) {
+      val person = backups[match.backupIndex]
+      val current = currents.firstOrNull { it.id == match.collectionId } ?: continue
+      val name = if (current.name.isBlank() && person.name.isNotBlank()) person.name else current.name
+      store.updateMeta(
+        id = current.id,
+        name = name,
+        locked = current.locked || person.locked,
+        hidden = current.hidden || person.hidden,
+      )
+      matchedIndexes.add(match.backupIndex)
+    }
+    var pending = 0
+    for ((index, person) in backups.withIndex()) {
+      if (index in matchedIndexes) continue
+      store.addPending(person, FaceBackupMatcher.pendingKey(person))
+      pending++
+    }
+    return matchedIndexes.size to pending
+  }
+
+  private fun FacePersonBackup.hasMetadata(): Boolean =
+    name.isNotBlank() || locked || hidden
+
+  /** Named/hidden/locked people collections exported together with media metadata. */
+  private fun collectPeople(context: Context): List<FacePersonBackup> =
+    FaceStore(context).backupPeople().map { person ->
+      FacePersonBackup(
+        name = person.name,
+        locked = person.locked,
+        hidden = person.hidden,
+        centroid = person.centroid.toList(),
+      )
+    }
 
   private fun matchByTitle(candidates: List<RagItem>, sizeBytes: Long): RagItem? =
     when {
